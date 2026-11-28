@@ -1727,19 +1727,40 @@
 
     .hp-search-toolbar-right {
         width: 100%;
+        min-width: 0;
         justify-content: space-between;
         flex-wrap: nowrap;
-        gap: 8px;
+        gap: 6px;
         margin-left: 0;
     }
 
     .hp-search-inline-summary {
-        font-size: 0.76rem;
+        font-size: 0.74rem;
+        gap: 4px;
+        flex-shrink: 0;
+    }
+
+    .hp-clear-filters-btn {
+        width: 30px;
+        height: 30px;
+    }
+
+    .hp-catalog-order-wrap {
+        min-width: 0;
+        flex-shrink: 1;
+        gap: 4px;
+    }
+
+    .hp-catalog-order-wrap svg {
+        display: none;
     }
 
     .hp-catalog-order-select {
         height: 32px;
-        font-size: 0.76rem;
+        min-width: 0;
+        max-width: 132px;
+        padding: 0 24px 0 9px;
+        font-size: 0.75rem;
     }
 
     .hp-search-grid {
