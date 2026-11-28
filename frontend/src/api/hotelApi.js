@@ -84,7 +84,7 @@ export async function apiRequest(endpoint, options = {}) {
             }
 
             if (response.status === 404 && (errorMsg === 'Not Found' || errorMsg.includes('404'))) {
-                errorMsg = `Endpoint no encontrado (404 en ${cleanEndpoint}). Reinicia el servidor Backend de Spring Boot para cargar los nuevos controladores de autenticación.`;
+                errorMsg = 'El recurso solicitado no se encuentra disponible en este momento. Intenta nuevamente más tarde.';
             }
 
             // Si el token expiró o es inválido (401) fuera de login, notificar cierre de sesión solo si había sesión activa
@@ -111,7 +111,7 @@ export async function apiRequest(endpoint, options = {}) {
         return await response.text();
     } catch (err) {
         if (err.name === 'TypeError' && err.message.includes('fetch')) {
-            throw new Error(`No se pudo conectar con el servidor Backend (${API_BASE_URL}). Verifica que Spring Boot esté en ejecución.`);
+            throw new Error('No pudimos conectar con el servicio en este momento. Verifica tu conexión o intenta nuevamente en unos segundos.');
         }
         throw err;
     }

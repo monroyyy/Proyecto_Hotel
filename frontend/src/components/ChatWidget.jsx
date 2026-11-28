@@ -1019,7 +1019,7 @@ export default function ChatWidget() {
             let friendlyError = 'El asistente virtual no pudo responder tu consulta. Intenta de nuevo en 1 minuto.';
 
             if (error.name === 'TypeError' || error.message?.includes('Failed to fetch') || error.message?.includes('NetworkError')) {
-                friendlyError = 'No se pudo establecer conexión con el servidor del hotel (backend apagado o sin red). Por favor, intenta de nuevo en 1 minuto.';
+                friendlyError = 'No pudimos conectar con el servicio en este momento. Verifica tu conexión o intenta nuevamente en unos segundos.';
             } else if (error.message) {
                 friendlyError = error.message;
             }

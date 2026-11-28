@@ -441,15 +441,6 @@ export default function UsuariosPage() {
             {/* CABECERA EDITORIAL */}
             <header className="usr-header usr-anim-up">
                 <div>
-                    <div className="usr-eyebrow">
-                        <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true">
-                            <circle cx="4" cy="4" r="4" fill="#2d5a43" />
-                        </svg>
-                        <span>Control de Acceso</span>
-                        <span className="usr-eyebrow-meta">
-                            &middot; {currentUser?.nombre || 'Don Roberto'}
-                        </span>
-                    </div>
                     <h1 className="usr-title">Usuarios</h1>
                 </div>
 

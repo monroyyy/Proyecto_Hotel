@@ -78,15 +78,6 @@ export default function ReservasPage() {
         <div className="res-view">
             <header className="res-header res-anim-up">
                 <div>
-                    <div className="res-eyebrow">
-                        <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true">
-                            <circle cx="4" cy="4" r="4" fill="#2d5a43" />
-                        </svg>
-                        <span>Operación Hotelera</span>
-                        <span className="res-eyebrow-meta">
-                            &middot; {user?.nombre || 'Don Roberto'}
-                        </span>
-                    </div>
                     <h1 className="res-title">
                         {vista === 'nueva' ? 'Nueva Reservación' : 'Reservaciones'}
                     </h1>

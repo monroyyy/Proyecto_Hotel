@@ -241,15 +241,6 @@ export default function TiposHabitacionPage() {
             {/* CABECERA EDITORIAL */}
             <header className="cat-header cat-anim-up">
                 <div>
-                    <div className="cat-eyebrow">
-                        <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true">
-                            <circle cx="4" cy="4" r="4" fill="#2d5a43" />
-                        </svg>
-                        <span>Catálogo Hotelero</span>
-                        <span className="cat-eyebrow-meta">
-                            &middot; {user?.nombre || 'Don Roberto'}
-                        </span>
-                    </div>
                     <h1 className="cat-title">Categorías</h1>
                 </div>
 
