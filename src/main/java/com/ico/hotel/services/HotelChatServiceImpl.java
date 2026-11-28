@@ -939,20 +939,41 @@ public class HotelChatServiceImpl implements HotelChatService {
         }
 
         // 1. POLÍTICAS OFICIALES DE LA CADENA
-        if (norm.contains("cancelacion") || norm.contains("reembolso") || (norm.contains("cancelar") && (norm.contains("horas") || norm.contains("anticipo") || norm.contains("porcentaje")))) {
-            if (norm.contains("50 horas")) {
-                return "Para una cancelación solicitada con **50 horas de anticipación** (ubicada en el tramo de **48 a 72 horas** antes del Check-in), aplica un reembolso de **únicamente el 50% del anticipo** pagado (reteniéndose el otro 50% por concepto de penalización comercial).\n\n" +
-                       "**Requisitos obligatorios para tramitar el reembolso:**\n" +
-                       "- Nombre completo del titular de la cuenta bancaria.\n" +
-                       "- Institución bancaria.\n" +
-                       "- Cuenta **CLABE interbancaria** a 18 dígitos.\n" +
-                       "- Autorización de la Gerencia General (Don Roberto).";
+        if (norm.contains("cancelacion") || norm.contains("reembols")
+                || ((norm.contains("cancelar") || norm.contains("cancelo"))
+                    && (norm.contains("hora") || norm.contains("dia") || norm.contains("anticipo")
+                        || norm.contains("porcentaje") || norm.contains("devuelv") || norm.contains("cobran")))) {
+            // Calcular tramo exacto si el huésped indica horas o días de anticipación
+            Integer horasAnticipacion = null;
+            String etiquetaTiempo = null;
+            Matcher mHoras = Pattern.compile("\\b(\\d{1,3})\\s*horas?\\b").matcher(norm);
+            Matcher mDias = Pattern.compile("\\b(\\d{1,2})\\s*dias?\\b").matcher(norm);
+            if (mHoras.find()) {
+                horasAnticipacion = Integer.parseInt(mHoras.group(1));
+                etiquetaTiempo = horasAnticipacion + " horas";
+            } else if (mDias.find()) {
+                int dias = Integer.parseInt(mDias.group(1));
+                horasAnticipacion = dias * 24;
+                etiquetaTiempo = dias + (dias == 1 ? " día (" : " días (") + horasAnticipacion + " horas)";
             }
-            return "### Política Oficial de Cancelación y Reembolsos\n\n" +
+
+            String calculoDirecto = "";
+            if (horasAnticipacion != null) {
+                if (horasAnticipacion > 72) {
+                    calculoDirecto = "Para una cancelación con **" + etiquetaTiempo + " de anticipación** (más de 72 horas antes del Check-in), aplica un **100% de reembolso** del anticipo pagado (0% de penalización).\n\n";
+                } else if (horasAnticipacion >= 48) {
+                    calculoDirecto = "Para una cancelación con **" + etiquetaTiempo + " de anticipación** (tramo de 48 a 72 horas antes del Check-in), aplica un **50% de reembolso** del anticipo pagado (50% de penalización).\n\n";
+                } else {
+                    calculoDirecto = "Para una cancelación con **" + etiquetaTiempo + " de anticipación** (menos de 48 horas antes del Check-in), aplica **0% de reembolso** (se retiene el 100% del anticipo).\n\n";
+                }
+            }
+
+            return calculoDirecto +
+                   "### Política Oficial de Cancelación y Reembolsos\n\n" +
                    "| Anticipación al Check-in (15:00 hrs) | Reembolso del Anticipo | Penalización Retenida |\n" +
                    "| :--- | :---: | :---: |\n" +
-                   "| **Más de 72 horas** (4 días o más) | **100%** | 0% |\n" +
-                   "| **Entre 48 y 72 horas** (ej. 50 h, 60 h) | **50%** | 50% |\n" +
+                   "| **Más de 72 horas** (más de 3 días) | **100%** | 0% |\n" +
+                   "| **Entre 48 y 72 horas** (2 a 3 días) | **50%** | 50% |\n" +
                    "| **Menos de 48 horas** (o mismo día) | **0%** | 100% |\n\n" +
                    "**Requisitos para reembolso:** Nombre del titular, banco, cuenta **CLABE interbancaria** (18 dígitos) y autorización de Gerencia General.";
         }
@@ -1365,6 +1386,19 @@ public class HotelChatServiceImpl implements HotelChatService {
             }
 
             Map<String, Object> habMencionadaAhora = habitacionMencionada(prompt, roomsCtx);
+            // Si el usuario pidió explícitamente un número de habitación que no existe en ese hotel, informarlo con el catálogo real
+            if (habMencionadaAhora == null) {
+                Matcher mNumExplicito = Pattern.compile("(?:habitacion|cuarto|suite|#)\\s*#?(\\d{1,4})\\b").matcher(norm);
+                if (mNumExplicito.find()) {
+                    String numPedido = mNumExplicito.group(1);
+                    boolean existeEnHotel = todasHotelDb.stream()
+                            .anyMatch(hDb -> numPedido.equalsIgnoreCase(normalizarTexto(hDb.getNumero())));
+                    if (!existeEnHotel) {
+                        return tablaHabitacionesHotel(ctxHotelRes, esAdmin,
+                                "La **Habitación #" + numPedido + "** no existe en **" + ctxHotelRes + "**. Estas son las habitaciones disponibles en esa propiedad:");
+                    }
+                }
+            }
             Map<String, Object> habActiva = habitacionEnContexto(prompt, scopedConvId, roomsCtx);
             RangoFechasExtraido fechasExtAhora = extraerFechasConDetalle(norm);
 
@@ -1888,7 +1922,9 @@ public class HotelChatServiceImpl implements HotelChatService {
             boolean eligeHotel = hotelPrompt != null && (soloNombre || norm.contains("hospedar") || norm.contains("alojar")
                     || norm.contains("quedar") || norm.contains("busco") || norm.startsWith("en ")
                     || norm.contains("quiero ir") || norm.contains("hotel en") || norm.contains("habitaciones en")
-                    || norm.contains("habitaciones del") || norm.contains("habitaciones de "));
+                    || norm.contains("habitaciones del") || norm.contains("habitaciones de ")
+                    || norm.contains("muestrame") || norm.contains("muestra") || norm.contains("las de ")
+                    || norm.contains("ver las") || norm.contains("opciones en") || norm.contains("opciones de"));
             if (eligeHotel) {
                 return tablaHabitacionesHotel(hotelPrompt, esAdmin,
                         "Con gusto. Estas son las habitaciones de **" + hotelPrompt + "**:");
