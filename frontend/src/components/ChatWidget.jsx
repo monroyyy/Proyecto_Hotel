@@ -650,30 +650,31 @@ export default function ChatWidget() {
         return [];
     });
 
-    const [activeId, setActiveId] = useState(() => {
-        try {
-            const savedId = localStorage.getItem(STORAGE_ACTIVE_ID_KEY);
-            if (savedId) return savedId;
-        } catch (e) {}
-        return (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : `rec-${Date.now()}`;
-    });
+    // Generar un ID fresco para iniciar siempre en una conversación nueva al iniciar sesión
+    const crearNuevoIdConversacion = () => (
+        (typeof crypto !== 'undefined' && crypto.randomUUID)
+            ? crypto.randomUUID()
+            : `rec-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+    );
+
+    const [activeId, setActiveId] = useState(() => crearNuevoIdConversacion());
 
     const [pendingMessages, setPendingMessages] = useState([]);
 
-    // Recargar historial al cambiar de usuario en sesión
+    // Recargar historial al cambiar de usuario e iniciar siempre en una conversación nueva
     useEffect(() => {
         try {
             const saved = localStorage.getItem(STORAGE_SESSIONS_KEY);
             const parsed = saved ? JSON.parse(saved) : [];
             setConversations(Array.isArray(parsed) ? normalizarConversacionesGuardadas(parsed) : []);
-            const savedId = localStorage.getItem(STORAGE_ACTIVE_ID_KEY);
-            setActiveId(savedId || ((typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : `rec-${Date.now()}`));
+            setActiveId(crearNuevoIdConversacion());
             setPendingMessages([]);
         } catch {
             setConversations([]);
+            setActiveId(crearNuevoIdConversacion());
             setPendingMessages([]);
         }
-    }, [STORAGE_SESSIONS_KEY, STORAGE_ACTIVE_ID_KEY]);
+    }, [STORAGE_SESSIONS_KEY]);
 
     const currentConv = useMemo(() => {
         return conversations.find(c => c.id === activeId) || null;
@@ -688,12 +689,6 @@ export default function ChatWidget() {
             console.error('Error al guardar conversaciones:', e);
         }
     }, [conversations, STORAGE_SESSIONS_KEY]);
-
-    useEffect(() => {
-        try {
-            localStorage.setItem(STORAGE_ACTIVE_ID_KEY, activeId);
-        } catch (e) {}
-    }, [activeId, STORAGE_ACTIVE_ID_KEY]);
 
     const [input, setInput] = useState('');
     const [isLoading, setIsLoading] = useState(false);
