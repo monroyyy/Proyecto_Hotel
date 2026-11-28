@@ -82,6 +82,10 @@ public interface ReservaRepository extends JpaRepository<Reserva, Integer> {
             + "WHERE r.estado IN ('Pre-reserva','Confirmada','Ocupada')")
     List<Integer> findHabitacionesConReservaActiva();
 
+    /** IDs de habitaciones que ya cuentan con al menos una reservación (histórica o activa). */
+    @Query("SELECT DISTINCT r.habitacion.idHabitacion FROM Reserva r WHERE r.habitacion IS NOT NULL")
+    List<Integer> findHabitacionesConHistorial();
+
     java.util.Optional<Reserva> findByFolioIgnoreCase(String folio);
 
     List<Reserva> findByHuespedNombreContainingIgnoreCaseOrderByFechaCreacionDesc(String nombre);
