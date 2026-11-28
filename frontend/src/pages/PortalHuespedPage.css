@@ -2887,21 +2887,89 @@
 }
 
 @media (max-width: 640px) {
+    /* En móvil: Check-in y Check-out lado a lado (2 columnas limpias) + pill de noches abajo */
     .hp-boarding-route {
-        grid-template-columns: 1fr;
-        gap: 12px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px 12px;
+        padding: 12px;
         text-align: left;
     }
-    .hp-itin-station-header.right,
-    .hp-itin-station-content.right,
-    .hp-itin-meta.right {
-        justify-content: flex-start;
-        text-align: left;
+    .hp-itin-station.is-checkin {
+        order: 1;
+    }
+    .hp-itin-station.is-checkout {
+        order: 2;
+        border-left: 1px solid var(--border-subtle, #ede4d5);
+        padding-left: 12px;
     }
     .hp-itin-connector-col {
+        order: 3;
+        grid-column: 1 / -1;
         flex-direction: row;
-        justify-content: space-between;
+        justify-content: center;
         width: 100%;
+        min-width: 0;
+        padding: 6px 0 0;
+        border-top: 1px dashed var(--border-subtle, #ede4d5);
+    }
+    .hp-itin-track-line {
+        display: none;
+    }
+    /* Corregir orden visual de CHECK-OUT en móvil para leer igual que CHECK-IN (Badge -> Hora y Día -> Mes) */
+    .hp-itin-station-header.right {
+        flex-direction: row-reverse;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+        gap: 4px 6px;
+    }
+    .hp-itin-station-header {
+        flex-wrap: wrap;
+        gap: 4px 6px;
+    }
+    .hp-itin-station-content.right {
+        flex-direction: row-reverse;
+        justify-content: flex-end;
+        gap: 7px;
+    }
+    .hp-itin-meta.right {
+        text-align: left;
+    }
+    .hp-itin-day-num {
+        font-size: 1.55rem;
+    }
+    .hp-itin-month-year {
+        font-size: 0.8rem;
+    }
+    .hp-itin-weekday {
+        font-size: 0.7rem;
+    }
+    /* Tarjeta más compacta en celular para ver foto, fechas, folio y estado sin scroll excesivo */
+    .hp-boarding-photo {
+        height: 145px !important;
+        min-height: 145px !important;
+    }
+    .hp-boarding-main {
+        padding: 1rem !important;
+        gap: 10px !important;
+    }
+    .hp-boarding-title {
+        font-size: 1.15rem !important;
+    }
+    .hp-boarding-stub {
+        padding: 1rem !important;
+        gap: 10px !important;
+    }
+    .hp-reservas-header {
+        margin-bottom: 1rem;
+    }
+    .hp-reservas-filters {
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+    .hp-reservas-filters .hp-cat-pill {
+        min-height: 30px;
+        padding: 0 10px;
+        font-size: 0.74rem;
     }
 }
 
