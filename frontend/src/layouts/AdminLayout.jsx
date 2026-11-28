@@ -70,7 +70,7 @@ export default function AdminLayout({ children, activeTab, setActiveTab }) {
         if (rol === 'GERENTE') {
             return [
                 [
-                    { id: 'dashboard', path: '/dashboard', label: 'Dashboard', icon: TrendingUp },
+                    { id: 'dashboard', path: '/dashboard', label: 'Finanzas', icon: TrendingUp },
                     { id: 'informes', path: '/informes', label: 'Informes', icon: FileText },
                 ],
                 [
@@ -80,13 +80,13 @@ export default function AdminLayout({ children, activeTab, setActiveTab }) {
                 [
                     { id: 'hoteles', path: '/hoteles', label: 'Hoteles', icon: Building2 },
                     { id: 'tipos', path: '/tipos', label: 'Categorías', icon: Tag },
-                    { id: 'consultas', path: '/consultas', label: 'Consultas SQL', icon: Zap },
+                    { id: 'consultas', path: '/consultas', label: 'Consultas Rápidas', icon: Zap },
                     { id: 'usuarios', path: '/usuarios', label: 'Usuarios', icon: Users },
                 ],
             ];
         }
 
-        // ADMINISTRADOR: Operación técnica e infraestructura (Sin Dashboard, Sin Informes, Sin Usuarios)
+        // ADMINISTRADOR: Operación técnica e infraestructura (Sin Finanzas, Sin Informes, Sin Usuarios)
         return [
             [
                 { id: 'reservas', path: '/reservas', label: 'Reservaciones', icon: CalendarPlus },
@@ -95,7 +95,7 @@ export default function AdminLayout({ children, activeTab, setActiveTab }) {
             [
                 { id: 'hoteles', path: '/hoteles', label: 'Hoteles', icon: Building2 },
                 { id: 'tipos', path: '/tipos', label: 'Categorías', icon: Tag },
-                { id: 'consultas', path: '/consultas', label: 'Consultas SQL', icon: Zap },
+                { id: 'consultas', path: '/consultas', label: 'Consultas Rápidas', icon: Zap },
             ],
         ];
     }, [user?.rol]);

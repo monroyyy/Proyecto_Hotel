@@ -459,7 +459,7 @@ export default function ConsultasPage() {
             {/* CABECERA EDITORIAL */}
             <header className="con-header con-anim-up">
                 <div>
-                    <h1 className="con-title">Consultas SQL</h1>
+                    <h1 className="con-title">Consultas Rápidas</h1>
                 </div>
             </header>
 

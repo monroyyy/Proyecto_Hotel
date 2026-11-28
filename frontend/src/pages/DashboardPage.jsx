@@ -470,7 +470,7 @@ export default function DashboardPage() {
             {/* CABECERA EJECUTIVA */}
             <header className="dash-header dash-anim-up">
                 <div>
-                    <h1 className="dash-title">Dashboard Financiero</h1>
+                    <h1 className="dash-title">Panel Financiero</h1>
                 </div>
 
                 {/* Barra unificada de filtros */}
