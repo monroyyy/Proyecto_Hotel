@@ -924,24 +924,37 @@ export default function PortalHuespedPage({ initialSection = 'explorar' }) {
         }
     };
 
+    const [perfilError, setPerfilError] = useState('');
+    const [perfilSuccess, setPerfilSuccess] = useState('');
+
     const handleGuardarPreferenciasPerfil = async (e) => {
         e.preventDefault();
+        setPerfilError('');
+        setPerfilSuccess('');
         const nombreLimpio = nombrePerfil.trim();
         const telefonoLimpio = telefonoHuesped.trim();
         if (!nombreLimpio) {
-            showAlert('error', 'El nombre del titular no puede estar vacío.');
+            const msg = 'El nombre del titular no puede estar vacío.';
+            setPerfilError(msg);
+            showAlert('error', msg);
             return;
         }
         if (!/^\d{10}$/.test(telefonoLimpio)) {
-            showAlert('error', 'El teléfono debe contener exactamente 10 dígitos numéricos.');
+            const msg = `El teléfono debe tener exactamente 10 dígitos numéricos (ingresaste ${telefonoLimpio.length}).`;
+            setPerfilError(msg);
+            showAlert('error', msg);
             return;
         }
         try {
             setGuardandoPerfil(true);
             await updateProfile({ nombre: nombreLimpio, telefono: telefonoLimpio });
-            showAlert('success', 'Tus datos de perfil se actualizaron correctamente.');
+            const msg = 'Tus datos de perfil se actualizaron correctamente.';
+            setPerfilSuccess(msg);
+            showAlert('success', msg);
         } catch (err) {
-            showAlert('error', err.message || 'No se pudo actualizar tu perfil.');
+            const msg = err.message || 'No se pudo actualizar tu perfil.';
+            setPerfilError(msg);
+            showAlert('error', msg);
         } finally {
             setGuardandoPerfil(false);
         }
@@ -2150,15 +2163,52 @@ export default function PortalHuespedPage({ initialSection = 'explorar' }) {
                                         <input
                                             id="perfil-telefono"
                                             type="tel"
+                                            inputMode="numeric"
                                             className="form-input"
                                             value={telefonoHuesped}
-                                            onChange={e => setTelefonoHuesped(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                                            onChange={e => {
+                                                setTelefonoHuesped(e.target.value.replace(/\D/g, '').slice(0, 10));
+                                                if (perfilError) setPerfilError('');
+                                                if (perfilSuccess) setPerfilSuccess('');
+                                            }}
                                             placeholder="Ej. 5512345678"
                                             maxLength={10}
+                                            aria-invalid={telefonoHuesped.length > 0 && telefonoHuesped.length < 10}
+                                            style={telefonoHuesped.length > 0 && telefonoHuesped.length < 10 ? { borderColor: '#dc2626' } : undefined}
                                             required
                                         />
+                                        {telefonoHuesped.length > 0 && telefonoHuesped.length < 10 && (
+                                            <p
+                                                role="alert"
+                                                style={{
+                                                    margin: '6px 0 0',
+                                                    fontSize: '0.78rem',
+                                                    fontWeight: 600,
+                                                    color: '#b91c1c',
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    gap: '6px'
+                                                }}
+                                            >
+                                                <AlertCircle size={14} style={{ flexShrink: 0 }} />
+                                                <span>
+                                                    Debe contener 10 dígitos ({telefonoHuesped.length}/10 — faltan {10 - telefonoHuesped.length}).
+                                                </span>
+                                            </p>
+                                        )}
                                     </div>
                                 </div>
+
+                                {perfilError && (
+                                    <div className="alert-banner alert-error" role="alert" style={{ marginTop: '0.9rem', marginBottom: 0 }}>
+                                        <AlertCircle size={16} /> <span>{perfilError}</span>
+                                    </div>
+                                )}
+                                {perfilSuccess && (
+                                    <div className="alert-banner alert-success" role="status" style={{ marginTop: '0.9rem', marginBottom: 0 }}>
+                                        <CheckCircle2 size={16} /> <span>{perfilSuccess}</span>
+                                    </div>
+                                )}
 
                                 <div className="hp-profile-contact-actions">
                                     <button type="submit" className="btn btn-primary hp-profile-save-btn" disabled={guardandoPerfil}>
