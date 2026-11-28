@@ -716,6 +716,16 @@ export default function ChatWidget() {
         if (isOpen) scrollToBottom();
     }, [messages, isOpen, isFullscreen, streamingMsgIndex]);
 
+    // Bloquear scroll del documento cuando el asistente está expandido a pantalla completa
+    useEffect(() => {
+        if (!isOpen || !isFullscreen) return;
+        const prevOverflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        return () => {
+            document.body.style.overflow = prevOverflow;
+        };
+    }, [isOpen, isFullscreen]);
+
     const updateActiveMessages = (updater) => {
         setConversations(prev => {
             const exists = prev.some(c => c.id === activeId);
@@ -1097,13 +1107,16 @@ export default function ChatWidget() {
                                 </div>
                             )}
                             
-                            <button
-                                className="chat-action-icon-btn"
-                                title="Nueva conversación (+)"
-                                onClick={handleNewConversation}
-                            >
-                                <Plus size={16} />
-                            </button>
+                            {/* Ocultar el botón + de cabecera cuando el sidebar expandido ya muestra "Nueva conversación" */}
+                            {(!isFullscreen || !isSidebarOpen) && (
+                                <button
+                                    className="chat-action-icon-btn"
+                                    title="Nueva conversación (+)"
+                                    onClick={handleNewConversation}
+                                >
+                                    <Plus size={16} />
+                                </button>
+                            )}
 
                             <button
                                 className="chat-action-icon-btn chat-fullscreen-btn"
