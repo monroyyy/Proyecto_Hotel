@@ -1102,7 +1102,7 @@ export default function ChatWidget() {
                             )}
                             <div className="chat-avatar"><Bot size={18} /></div>
                             <div className="chat-header-meta">
-                                <h4 className="chat-name">Concierge Virtual</h4>
+                                <h4 className="chat-name">Asistente de Recepción</h4>
                                 <span className="chat-status">
                                     <span className="status-dot"></span>
                                     {statusRolTexto}
@@ -1212,7 +1212,7 @@ export default function ChatWidget() {
                                                 <Bot size={32} />
                                             </div>
                                             <h2 className="chat-welcome-title">
-                                                ¡Hola, {user?.nombre || 'Bienvenido'}! ¿En qué puedo ayudarte hoy?
+                                                ¡Hola, {(user?.nombre || 'Bienvenido').replace(/\s*\([^)]*\)/g, '').trim().split(/\s+/)[0] || 'Bienvenido'}! ¿En qué puedo ayudarte hoy?
                                             </h2>
                                             <p className="chat-welcome-subtitle">
                                                 {isGerente ? (
