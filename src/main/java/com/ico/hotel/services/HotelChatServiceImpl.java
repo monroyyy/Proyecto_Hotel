@@ -186,6 +186,23 @@ public class HotelChatServiceImpl implements HotelChatService {
         return null;
     }
 
+    /**
+     * Cuenta cuántas propiedades distintas de la cadena aparecen mencionadas en un texto normalizado.
+     * Evita confundir una tabla multi-hotel ("Toda la cadena") con una selección de un solo hotel.
+     */
+    private int contarHotelesEnTexto(String norm) {
+        if (norm == null) return 0;
+        int count = 0;
+        if (norm.contains("ejecutivo") || norm.contains("ciudad de mexico") || norm.contains("cdmx")) count++;
+        if (norm.contains("uaem") || norm.contains("atlacomulco")) count++;
+        if (norm.contains("arcos") || norm.contains("guadalajara")) count++;
+        if (norm.contains("costa azul") || norm.contains("acapulco")) count++;
+        // Para Hotel Paraíso (Cancún) evitar doble conteo por "hotel paraiso ejecutivo"
+        String sinEjecutivo = norm.replace("hotel paraiso ejecutivo", "").replace("paraiso ejecutivo", "");
+        if (sinEjecutivo.contains("cancun") || sinEjecutivo.contains("paraiso")) count++;
+        return count;
+    }
+
     private String resolverHotelEnContexto(String prompt, String convId) {
         String norm = normalizarTexto(prompt);
         if (norm.contains("todos los hoteles") || norm.contains("toda la cadena") || norm.contains("ambos")) return null;
@@ -201,11 +218,16 @@ public class HotelChatServiceImpl implements HotelChatService {
                 String d = detectarHotelEnTexto(t);
                 if (d != null) return d;
             }
-            // Respaldo en hilos largos: si el mensaje inicial del usuario salió de la ventana, revisar respuestas recientes del asistente
+            // Respaldo en hilos largos: solo inferir desde el asistente si habló de UN único hotel (nunca de tablas multi-hotel)
             for (int i = hist.size() - 1; i >= 0; i--) {
                 Message m = hist.get(i);
                 if (m.getMessageType() != MessageType.ASSISTANT) continue;
-                String d = detectarHotelEnTexto(normalizarTexto(m.getText()));
+                String t = normalizarTexto(m.getText());
+                if (t.contains("toda la cadena") || t.contains("todos los hoteles")
+                        || t.contains("hoteles de la cadena") || contarHotelesEnTexto(t) > 1) {
+                    return null;
+                }
+                String d = detectarHotelEnTexto(t);
                 if (d != null) return d;
             }
         } catch (Exception e) {
@@ -1790,6 +1812,50 @@ public class HotelChatServiceImpl implements HotelChatService {
                         "**" + ctxHotel + "** cuenta con " + todas.size() + (todas.size() == 1 ? " habitación registrada:" : " habitaciones registradas:"), todas);
             }
         }
+        // Si el usuario consulta una categoría específica sin haber elegido un hotel (ej. "quiero ver la de estudiante")
+        if (ctxHotel == null && sinFechas && !norm.contains("mantenimiento") && !norm.contains("ocupada")
+                && !norm.contains("cancel") && !norm.contains("politic") && !norm.contains("folio")
+                && !norm.contains("tipos de") && !norm.contains("categoria")) {
+            String[] clavesCadena = {"estudiante", "villa", "master", "suite", "matrimonial", "familiar", "individual", "doble"};
+            String claveCadena = null;
+            for (String c : clavesCadena) {
+                if (norm.contains(c)) {
+                    claveCadena = c;
+                    break;
+                }
+            }
+            if (claveCadena != null) {
+                final String k = claveCadena;
+                habitacionSearchTool.resetCallTracker();
+                List<Map<String, Object>> todasCadena = habitacionSearchTool.findHabitacionesPorHotel(null);
+                habitacionSearchTool.resetCallTracker();
+                List<Map<String, Object>> coincidenCadena = todasCadena.stream()
+                        .filter(r -> r.get("numero") != null
+                                && normalizarTexto(String.valueOf(r.get("tipo"))).contains(k))
+                        .toList();
+                if (!coincidenCadena.isEmpty()) {
+                    StringBuilder sb = new StringBuilder();
+                    sb.append("### Habitaciones de categoría *").append(claveCadena.substring(0, 1).toUpperCase())
+                      .append(claveCadena.substring(1)).append("* — Toda la cadena\n\n");
+                    sb.append(esAdmin
+                            ? "| Propiedad | Habitación | Piso | Categoría | Estado |\n| :--- | :---: | :---: | :--- | :---: |\n"
+                            : "| Propiedad | Habitación | Piso | Categoría | Tarifa / Noche | Estado |\n| :--- | :---: | :---: | :--- | ---: | :---: |\n");
+                    for (Map<String, Object> r : coincidenCadena) {
+                        sb.append("| **").append(r.get("hotel")).append("** | #").append(r.get("numero"))
+                          .append(" | ").append(r.get("piso") != null ? r.get("piso") : "—")
+                          .append(" | ").append(r.get("tipo")).append(" | ");
+                        if (!esAdmin) {
+                            double p = r.get("precioBase") instanceof Number ? ((Number) r.get("precioBase")).doubleValue() : 0;
+                            sb.append(fmtMoneda(p)).append(" | ");
+                        }
+                        sb.append(r.get("estado") != null ? r.get("estado") : "Disponible").append(" |\n");
+                    }
+                    sb.append("\n¿De cuál propiedad y fechas desea cotizar o apartar esta habitación?");
+                    return sb.toString();
+                }
+            }
+        }
+
         boolean temaOtro = norm.contains("mantenimiento") || norm.contains("ocupada") || norm.contains("planta baja")
                 || norm.contains("4 personas") || norm.contains("mas cara") || norm.contains("categoria")
                 || norm.contains("tipos de") || norm.contains("cotiz") || norm.contains("reserv")
