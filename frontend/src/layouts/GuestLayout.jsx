@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
     Hotel, Compass, CalendarCheck, BookOpen, User, LogOut,
-    CheckCircle2, LogIn, UserPlus, ChevronDown
+    LogIn, UserPlus, ChevronDown
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import ChatWidget from '../components/ChatWidget';
@@ -303,35 +303,52 @@ export default function GuestLayout({ children, activeTab, setActiveTab }) {
                             </div>
                         )}
 
+                        {/* Botón unificado en móvil: [≡ JM] cuando hay sesión, o solo [≡] si es visitante */}
                         <button
                             type="button"
-                            className={`guest-hamburger-btn ${menuAbierto ? 'is-open' : ''}`}
+                            className={`guest-hamburger-btn ${isAuthenticated && user ? 'has-user-pill' : ''} ${menuAbierto ? 'is-open' : ''}`}
                             onClick={() => setMenuAbierto((prev) => !prev)}
                             aria-expanded={menuAbierto}
-                            aria-label={menuAbierto ? 'Ocultar menú' : 'Mostrar menú'}
+                            aria-label={menuAbierto ? 'Cerrar menú' : 'Abrir menú y cuenta'}
                         >
                             <span className="hamburger-box" aria-hidden="true">
                                 <span className="hamburger-line" />
                                 <span className="hamburger-line" />
                                 <span className="hamburger-line" />
                             </span>
-                            <span className="guest-hamburger-text">{menuAbierto ? 'Cerrar' : 'Menú'}</span>
+                            {isAuthenticated && user && (
+                                <span className="guest-mobile-pill-avatar" aria-hidden="true">
+                                    {obtenerIniciales(nombreMostrar)}
+                                </span>
+                            )}
                         </button>
                     </div>
                 </div>
 
-                {/* Panel Desplegable Móvil */}
+                {/* Panel Desplegable Móvil — Estilo Editorial Boutique Minimalista */}
                 <nav
                     className={`guest-nav-drawer ${menuAbierto ? 'is-open' : ''}`}
                     aria-label="Navegación general"
                 >
                     <div className="guest-nav-drawer-inner">
-                        <div className="guest-nav-drawer-top-row">
-                            <span className="guest-nav-drawer-brand-tag">
-                                Navegación · Hotel Paraíso
-                            </span>
-                        </div>
+                        {/* Cabecera de cuenta en arena cálida (alineada con el menú de escritorio) */}
+                        {isAuthenticated && user && (
+                            <div className="guest-mobile-user-header">
+                                <div className="guest-mobile-user-avatar" aria-hidden="true">
+                                    {obtenerIniciales(nombreMostrar)}
+                                </div>
+                                <div className="guest-mobile-user-info">
+                                    <div className="guest-mobile-user-name">{nombreMostrar}</div>
+                                    <div className="guest-mobile-user-email">{user.email}</div>
+                                    <span className="guest-account-menu-status">
+                                        <span className="guest-account-status-dot" aria-hidden="true" />
+                                        Huésped verificado
+                                    </span>
+                                </div>
+                            </div>
+                        )}
 
+                        {/* Lista limpia de navegación en 1 línea por opción */}
                         <div className="guest-mobile-menu-list">
                             {huespedNavItems
                                 .filter(item => isAuthenticated || item.publico)
@@ -345,15 +362,10 @@ export default function GuestLayout({ children, activeTab, setActiveTab }) {
                                             className={`guest-mobile-nav-item ${isActive ? 'active' : ''}`}
                                             onClick={() => handleTabClick(item)}
                                         >
-                                            <div className="guest-mobile-nav-icon">
-                                                <Icon size={18} />
-                                            </div>
-                                            <div className="guest-mobile-nav-content">
-                                                <div className="guest-mobile-nav-title">{item.label}</div>
-                                                <div className="guest-mobile-nav-desc">{item.desc}</div>
-                                            </div>
+                                            <Icon size={17} className="guest-mobile-nav-svg" />
+                                            <span className="guest-mobile-nav-title">{item.label}</span>
                                             {isActive && (
-                                                <span className="guest-mobile-nav-active-pill">Actual</span>
+                                                <span className="guest-mobile-nav-active-dot" aria-hidden="true" />
                                             )}
                                         </button>
                                     );
@@ -362,23 +374,15 @@ export default function GuestLayout({ children, activeTab, setActiveTab }) {
 
                         {isAuthenticated && user ? (
                             <div className="guest-mobile-drawer-footer">
-                                <div className="guest-drawer-user-summary">
-                                    <span className="guest-drawer-verified-pill">
-                                        <CheckCircle2 size={13} />
-                                        Cuenta verificada
-                                    </span>
-                                    <span className="guest-drawer-email">{user.email}</span>
-                                </div>
-
                                 <button
                                     type="button"
-                                    className="guest-drawer-logout-btn"
+                                    className="guest-mobile-logout-row"
                                     onClick={() => {
                                         setMenuAbierto(false);
                                         logout();
                                     }}
                                 >
-                                    <LogOut size={15} />
+                                    <LogOut size={16} />
                                     <span>Cerrar sesión</span>
                                 </button>
                             </div>
