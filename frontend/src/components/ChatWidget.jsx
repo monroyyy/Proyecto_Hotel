@@ -632,6 +632,7 @@ export default function ChatWidget() {
     const [isClosing, setIsClosing] = useState(false);
     const [isFullscreen, setIsFullscreen] = useState(false);
     const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+    const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
     const closeTimeoutRef = useRef(null);
 
     const [conversations, setConversations] = useState(() => {
@@ -717,9 +718,10 @@ export default function ChatWidget() {
         if (isOpen) scrollToBottom();
     }, [messages, isOpen, isFullscreen, streamingMsgIndex]);
 
-    // Bloquear scroll del documento cuando el asistente está expandido a pantalla completa
+    // Bloquear scroll del documento cuando el asistente está en pantalla completa o abierto en móvil
     useEffect(() => {
-        if (!isOpen || !isFullscreen) return;
+        const esMovil = typeof window !== 'undefined' && window.matchMedia('(max-width: 768px)').matches;
+        if (!isOpen || (!isFullscreen && !esMovil)) return;
         const prevOverflow = document.body.style.overflow;
         document.body.style.overflow = 'hidden';
         return () => {
@@ -875,13 +877,18 @@ export default function ChatWidget() {
         setActiveId(freshId);
         setPendingMessages([]);
         setInput('');
+        setIsMobileSidebarOpen(false);
     };
 
     const handleSelectConversation = (id) => {
-        if (id === activeId) return;
+        if (id === activeId) {
+            setIsMobileSidebarOpen(false);
+            return;
+        }
         if (isResponding) handleCancelQuery();
         setActiveId(id);
         setInput('');
+        setIsMobileSidebarOpen(false);
     };
 
     const [convToDelete, setConvToDelete] = useState(null);
@@ -1064,8 +1071,9 @@ export default function ChatWidget() {
             setIsOpen(false);
             setIsClosing(false);
             setIsFullscreen(false);
+            setIsMobileSidebarOpen(false);
             closeTimeoutRef.current = null;
-        }, 180);
+        }, 200);
     };
 
     const handleToggleChat = () => {
@@ -1110,13 +1118,23 @@ export default function ChatWidget() {
                         <div className="chat-header-title">
                             {isFullscreen && (
                                 <button 
-                                    className="chat-sidebar-toggle-btn" 
+                                    className="chat-sidebar-toggle-btn chat-desktop-only-btn" 
                                     title={isSidebarOpen ? "Ocultar panel de chats" : "Mostrar panel de chats"}
                                     onClick={() => setIsSidebarOpen(!isSidebarOpen)}
                                 >
                                     {isSidebarOpen ? <PanelLeftClose size={18} /> : <PanelLeftOpen size={18} />}
                                 </button>
                             )}
+                            {/* Botón de historial nativo para móvil */}
+                            <button
+                                type="button"
+                                className="chat-sidebar-toggle-btn chat-mobile-only-btn"
+                                title={isMobileSidebarOpen ? "Ocultar historial" : "Ver historial de chats"}
+                                onClick={() => setIsMobileSidebarOpen((prev) => !prev)}
+                                aria-expanded={isMobileSidebarOpen}
+                            >
+                                {isMobileSidebarOpen ? <PanelLeftClose size={17} /> : <PanelLeftOpen size={17} />}
+                            </button>
                             <div className="chat-avatar"><Hotel size={17} /></div>
                             <div className="chat-header-meta">
                                 <h4 className="chat-name">Asistente de Recepción</h4>
@@ -1167,8 +1185,16 @@ export default function ChatWidget() {
                     </div>
 
                     <div className="chat-body-layout">
-                        {isFullscreen && isSidebarOpen && (
-                            <aside className="chat-sidebar">
+                        {((isFullscreen && isSidebarOpen) || isMobileSidebarOpen) && (
+                            <>
+                                {isMobileSidebarOpen && (
+                                    <div
+                                        className="chat-mobile-sidebar-backdrop"
+                                        onClick={() => setIsMobileSidebarOpen(false)}
+                                        aria-hidden="true"
+                                    />
+                                )}
+                                <aside className={`chat-sidebar ${isMobileSidebarOpen ? 'is-mobile-drawer' : ''}`}>
                                 <div className="chat-sidebar-header">
                                     <button 
                                         className="chat-new-chat-btn"
@@ -1221,6 +1247,7 @@ export default function ChatWidget() {
                                     </span>
                                 </div>
                             </aside>
+                            </>
                         )}
 
                         <div className="chat-main-area">
