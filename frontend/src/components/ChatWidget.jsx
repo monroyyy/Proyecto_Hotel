@@ -632,6 +632,7 @@ export default function ChatWidget() {
     const [isClosing, setIsClosing] = useState(false);
     const [isFullscreen, setIsFullscreen] = useState(false);
     const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+    const closeTimeoutRef = useRef(null);
 
     const [conversations, setConversations] = useState(() => {
         try {
@@ -1036,15 +1037,48 @@ export default function ChatWidget() {
         }
     };
 
+    // Limpiar temporizador de cierre al desmontar
+    useEffect(() => {
+        return () => {
+            if (closeTimeoutRef.current) clearTimeout(closeTimeoutRef.current);
+        };
+    }, []);
+
+    // Permitir cerrar el asistente con la tecla Escape
+    useEffect(() => {
+        if (!isOpen) return;
+        const onKeyDown = (ev) => {
+            if (ev.key === 'Escape' && !convToDelete) {
+                handleCloseChat();
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [isOpen, convToDelete]);
+
     const handleCloseChat = () => {
+        if (!isOpen || isClosing) return;
+        if (closeTimeoutRef.current) clearTimeout(closeTimeoutRef.current);
         setIsClosing(true);
-        setTimeout(() => {
+        closeTimeoutRef.current = setTimeout(() => {
             setIsOpen(false);
             setIsClosing(false);
-        }, 220);
+            setIsFullscreen(false);
+            closeTimeoutRef.current = null;
+        }, 180);
     };
 
     const handleToggleChat = () => {
+        // Si el usuario vuelve a abrir en medio del cierre, cancelar el desmontaje al instante
+        if (isClosing) {
+            if (closeTimeoutRef.current) {
+                clearTimeout(closeTimeoutRef.current);
+                closeTimeoutRef.current = null;
+            }
+            setIsClosing(false);
+            setIsOpen(true);
+            return;
+        }
         if (isOpen) {
             handleCloseChat();
         } else {
@@ -1069,7 +1103,7 @@ export default function ChatWidget() {
                 : 'En línea · Hotel Paraíso';
 
     return (
-        <div className={`chat-widget-container ${isFullscreen && isOpen ? 'fullscreen-active' : ''} ${isStaff ? 'is-admin-chat' : ''}`}>
+        <div className={`chat-widget-container ${isFullscreen && isOpen ? 'fullscreen-active' : ''} ${isFullscreen && isClosing ? 'fullscreen-closing' : ''} ${isStaff ? 'is-admin-chat' : ''}`}>
             {isOpen && (
                 <div className={`chat-window ${isFullscreen ? 'chat-window-fullscreen' : ''} ${isClosing ? 'chat-window-exit' : 'chat-window-enter'}`}>
                     <div className="chat-header">
@@ -1376,17 +1410,22 @@ export default function ChatWidget() {
             )}
 
             <button
-                className={`chat-floating-btn ${isOpen ? 'active' : ''}`}
+                className={`chat-floating-btn ${isOpen && !isClosing ? 'active' : ''}`}
                 onClick={handleToggleChat}
                 aria-label="Asistente de Recepción"
-                title={isOpen ? "Minimizar asistente" : "Abrir Asistente de Recepción"}
+                aria-expanded={isOpen && !isClosing}
+                title={isOpen && !isClosing ? "Minimizar asistente" : "Abrir Asistente de Recepción"}
             >
-                {isOpen ? <X size={21} /> : <MessageSquare size={21} />}
-                {!isOpen && (
-                    <span className="chat-status-beacon" title="Servicio disponible">
-                        <span className="chat-status-beacon-dot"></span>
-                    </span>
-                )}
+                <span className="chat-launcher-icon-stack" aria-hidden="true">
+                    <MessageSquare size={21} className="chat-launcher-icon icon-msg" />
+                    <X size={21} className="chat-launcher-icon icon-close" />
+                </span>
+                <span
+                    className={`chat-status-beacon ${isOpen && !isClosing ? 'is-hidden' : ''}`}
+                    title="Servicio disponible"
+                >
+                    <span className="chat-status-beacon-dot"></span>
+                </span>
             </button>
 
             <ConfirmDialog
