@@ -330,11 +330,15 @@ export default function NotificationBell({ isAdminSurface = false }) {
                                     <div className="hp-notif-empty-icon">
                                         <CheckCircle2 size={20} />
                                     </div>
-                                    <div className="hp-notif-empty-title">Operación al día</div>
+                                    <div className="hp-notif-empty-title">
+                                        {isStaff ? 'Operación al día' : 'Todo al día'}
+                                    </div>
                                     <div className="hp-notif-empty-sub">
-                                        {tabActiva === 'TODAS'
-                                            ? 'Sin salidas, llegadas ni alertas pendientes.'
-                                            : 'No hay avisos en esta categoría.'}
+                                        {!isStaff
+                                            ? 'No tienes avisos de estancia pendientes por ahora.'
+                                            : tabActiva === 'TODAS'
+                                                ? 'Sin salidas, llegadas ni alertas pendientes.'
+                                                : 'No hay avisos en esta categoría.'}
                                     </div>
                                 </div>
                             ) : (

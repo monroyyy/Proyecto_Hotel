@@ -241,8 +241,9 @@ export default function GuestLayout({ children, activeTab, setActiveTab }) {
                                             <div className="guest-account-menu-header">
                                                 <div className="guest-account-menu-name">{nombreMostrar}</div>
                                                 <div className="guest-account-menu-email">{user.email}</div>
-                                                <span className="guest-account-menu-badge">
-                                                    <CheckCircle2 size={11} /> Huésped Verificado
+                                                <span className="guest-account-menu-status">
+                                                    <span className="guest-account-status-dot" aria-hidden="true" />
+                                                    Huésped verificado
                                                 </span>
                                             </div>
                                             <div className="guest-account-menu-divider" />

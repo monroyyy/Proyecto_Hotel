@@ -224,70 +224,99 @@
   transform: rotate(180deg);
 }
 
+@keyframes guestMenuPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 .guest-account-menu {
   position: absolute;
   right: 0;
-  top: calc(100% + 8px);
-  width: 235px;
+  top: calc(100% + 10px);
+  width: 248px;
   background: var(--bg-surface, #ffffff);
   border: 1px solid var(--border-default, #e2d9cc);
-  border-radius: 12px;
-  box-shadow: 0 18px 36px -10px rgba(22, 50, 79, 0.18);
-  padding: 6px;
+  border-radius: 16px;
+  box-shadow: 0 20px 44px -12px rgba(22, 50, 79, 0.2);
+  padding: 0;
+  overflow: hidden;
   z-index: 1200;
+  transform-origin: top right;
+  animation: guestMenuPopIn 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .guest-account-menu-header {
-  padding: 10px 10px 8px;
+  padding: 13px 15px 11px;
+  background: linear-gradient(135deg, var(--brand-sand-base, #f5f0e8) 0%, var(--brand-sand-light, #fcfaf7) 100%);
+  border-bottom: 1px solid var(--border-subtle, #ede4d5);
 }
 
 .guest-account-menu-name {
-  font-size: 0.84rem;
-  font-weight: 700;
+  font-family: var(--font-serif);
+  font-size: 0.96rem;
+  font-weight: 600;
   color: var(--brand-ocean, #16324f);
+  line-height: 1.2;
 }
 
 .guest-account-menu-email {
-  font-size: 0.73rem;
+  font-size: 0.74rem;
   color: var(--text-muted, #627d98);
   margin-top: 2px;
   word-break: break-all;
 }
 
-.guest-account-menu-badge {
+/* Indicador editorial limpio sin cápsula verde chillona */
+.guest-account-menu-status {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   margin-top: 7px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 0.67rem;
+  font-size: 0.7rem;
   font-weight: 700;
-  background: var(--brand-palm-light, #e8f3ed);
   color: var(--brand-palm, #2d5a43);
+}
+
+.guest-account-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--brand-palm-leaf, #3e7b5c);
+  box-shadow: 0 0 0 2px rgba(62, 123, 92, 0.16);
 }
 
 .guest-account-menu-divider {
   height: 1px;
   background: var(--border-subtle, #ede4d5);
-  margin: 4px 0;
+  margin: 4px 10px;
 }
 
 .guest-account-menu-item {
-  width: 100%;
+  width: calc(100% - 12px);
+  margin: 4px 6px;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
+  gap: 9px;
+  padding: 9px 11px;
   border: none;
-  border-radius: 8px;
+  border-radius: 10px;
   background: transparent;
   color: var(--text-secondary, #486581);
-  font-size: 0.79rem;
+  font-size: 0.81rem;
   font-weight: 600;
   cursor: pointer;
   text-align: left;
-  transition: background-color 140ms ease, color 140ms ease;
+  transition: background-color 150ms ease, color 150ms ease, transform 150ms ease;
+}
+
+.guest-account-menu-item svg {
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .guest-account-menu-item:hover {
@@ -295,13 +324,27 @@
   color: var(--brand-ocean, #16324f);
 }
 
+.guest-account-menu-item:hover svg {
+  transform: translateX(2px);
+  color: var(--brand-terracotta, #b85d38);
+}
+
+.guest-account-menu-item:active {
+  transform: scale(0.98);
+}
+
 .guest-account-menu-item.is-logout {
   color: #b91c1c;
+  margin-bottom: 6px;
 }
 
 .guest-account-menu-item.is-logout:hover {
   background: #fef2f2;
   color: #991b1b;
+}
+
+.guest-account-menu-item.is-logout:hover svg {
+  color: #b91c1c;
 }
 
 /* --- Opción A: Cápsula Agrupada con Indicador Deslizante y Rebote Sutil --- */
