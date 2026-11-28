@@ -1440,6 +1440,12 @@ select.chat-model-select {
     right: 14px;
   }
 
+  .chat-floating-btn {
+    width: 46px;
+    height: 46px;
+    box-shadow: 0 8px 18px -4px rgba(184, 93, 56, 0.36);
+  }
+
   .chat-window {
     position: fixed;
     left: 8px;
