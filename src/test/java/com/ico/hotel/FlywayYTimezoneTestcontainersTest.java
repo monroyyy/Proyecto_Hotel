@@ -74,14 +74,21 @@ class FlywayYTimezoneTestcontainersTest extends AbstractMysqlTestcontainerTest {
     }
 
     @Test
-    @DisplayName("BD vacía en Testcontainers MySQL 8 ejecuta V1-V11, pasa ddl-auto=validate y seeder respeta P0.4")
+    @DisplayName("BD vacía en Testcontainers MySQL 8 ejecuta V1-V14 + R__seed, pasa ddl-auto=validate y seeder respeta P0.4")
     void testArranqueBdVaciaFlywayV1AV5YSeeder() throws Exception {
         List<Map<String, Object>> historial = jdbcTemplate.queryForList(
                 "SELECT version, script, success FROM flyway_schema_history WHERE version IS NOT NULL ORDER BY installed_rank"
         );
         assertThat(historial).extracting(m -> String.valueOf(m.get("version")))
-                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11");
+                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14");
         assertThat(historial).allMatch(m -> Boolean.TRUE.equals(m.get("success")) || Integer.valueOf(1).equals(m.get("success")));
+
+        // Verificar que la migración repetible R__seed_catalogo_inicial.sql también finalizó con éxito
+        List<Map<String, Object>> repetibles = jdbcTemplate.queryForList(
+                "SELECT script, success FROM flyway_schema_history WHERE version IS NULL ORDER BY installed_rank"
+        );
+        assertThat(repetibles).isNotEmpty();
+        assertThat(repetibles).allMatch(m -> Boolean.TRUE.equals(m.get("success")) || Integer.valueOf(1).equals(m.get("success")));
 
         // Verificación V10: columnas en hotel y solo imagen_url en tipo_habitacion
         List<String> colsHotelV10 = jdbcTemplate.queryForList(

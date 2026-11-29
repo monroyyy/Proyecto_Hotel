@@ -185,8 +185,8 @@ class Bloque4APaginacionInformesTest extends AbstractMysqlTestcontainerTest {
         int idP0 = objectMapper.readTree(p0.getResponse().getContentAsString()).get("content").get(0).get("idReserva").asInt();
         int idP1 = objectMapper.readTree(p1.getResponse().getContentAsString()).get("content").get(0).get("idReserva").asInt();
         assertThat(Set.of(idP0, idP1)).containsExactlyInAnyOrder(r1.getIdReserva(), r2.getIdReserva());
-        // Segundo criterio ASC para fechaCreacion,desc (id menor primero)
-        assertThat(idP0).isLessThan(idP1);
+        // Desempate consistente DESC para fechaCreacion,desc (id más reciente primero)
+        assertThat(idP0).isGreaterThan(idP1);
 
         // 2. HUESPED en GET /api/reservas solo ve sus reservas (nunca las ajenas) ni puede abrir reserva ajena por ID
         String jwtA = jwtService.generateToken(uA);

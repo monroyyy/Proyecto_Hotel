@@ -4,10 +4,12 @@ import com.ico.hotel.models.Recepcionista;
 import com.ico.hotel.repository.RecepcionistaRepository;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 /** Carga inicial: Javier es el recepcionista identificado en la entrevista. */
 @Component
+@Order(15) // Ejecutar antes de HistoricoReservasSeeder (@Order(20))
 public class RecepcionistaSeeder implements ApplicationRunner {
 
     private final RecepcionistaRepository repo;

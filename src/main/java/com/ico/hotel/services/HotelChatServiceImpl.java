@@ -2334,8 +2334,10 @@ public class HotelChatServiceImpl implements HotelChatService {
     public String chat(String prompt, String model, String conversationId) {
         CustomUserDetails currentUser = obtenerUsuarioActual();
         String scopedConvId = aislarConversationIdPorUsuario(currentUser, conversationId);
+        // Resolver el modelo efectivo usando el valor por defecto del entorno cuando el cliente no envía modelo
+        String resolvedModel = clientResolver.resolveModelName(model);
         log.info("Hotel Chat request - modelo: {}, usuario: {}, rol: {}, conversationId: {}",
-                model,
+                resolvedModel,
                 currentUser != null ? currentUser.getEmail() : "anon",
                 currentUser != null ? currentUser.getRol() : "NONE",
                 scopedConvId);
@@ -2360,7 +2362,7 @@ public class HotelChatServiceImpl implements HotelChatService {
 
             // 2. Consulta abierta al LLM (contexto en system; memoria queda limpia)
             String sysCtx = construirContextoSistema(currentUser, resolverHotelEnContexto(prompt, scopedConvId));
-            var chatResponse = clientResolver.resolve(model)
+            var chatResponse = clientResolver.resolve(resolvedModel)
                     .prompt()
                     .system(sysCtx)
                     .user(prompt)
@@ -2371,13 +2373,13 @@ public class HotelChatServiceImpl implements HotelChatService {
                     ? chatResponse.getResult().getOutput().getText()
                     : null;
             if (content == null || content.isBlank()) {
-                log.warn("El modelo AI ({}) devolvió contenido vacío. ChatResponse: {}", model, chatResponse);
+                log.warn("El modelo AI ({}) devolvió contenido vacío. ChatResponse: {}", resolvedModel, chatResponse);
                 return "El asistente virtual no pudo completar la respuesta en este momento. Por favor, intente de nuevo en unos instantes.";
             }
             return cleanRedundantButtons(prompt, limpiarMetaTextoIA(content));
         } catch (Exception e) {
-            log.error("Error al comunicarse con el modelo AI ({}): {}", model, e.getMessage(), e);
-            return obtenerMensajeErrorAmigable(model, e);
+            log.error("Error al comunicarse con el modelo AI ({}): {}", resolvedModel, e.getMessage(), e);
+            return obtenerMensajeErrorAmigable(resolvedModel, e);
         } finally {
             habitacionSearchTool.resetCallTracker();
             HabitacionSearchTool.CURRENT_USER_PROMPT.remove();
@@ -2394,8 +2396,10 @@ public class HotelChatServiceImpl implements HotelChatService {
     public Flux<String> chatStream(String prompt, String model, String conversationId) {
         CustomUserDetails currentUser = obtenerUsuarioActual();
         String scopedConvId = aislarConversationIdPorUsuario(currentUser, conversationId);
+        // Resolver el modelo efectivo usando el valor por defecto del entorno cuando el cliente no envía modelo
+        String resolvedModel = clientResolver.resolveModelName(model);
         log.info("Hotel Stream request - modelo: {}, usuario: {}, rol: {}, conversationId: {}",
-                model,
+                resolvedModel,
                 currentUser != null ? currentUser.getEmail() : "anon",
                 currentUser != null ? currentUser.getRol() : "NONE",
                 scopedConvId);
@@ -2414,7 +2418,7 @@ public class HotelChatServiceImpl implements HotelChatService {
         } catch (Exception e) {
             HabitacionSearchTool.CURRENT_USER_PROMPT.remove();
             HabitacionSearchTool.CURRENT_AUTH_USER.remove();
-            return Flux.just(obtenerMensajeErrorAmigable(model, e));
+            return Flux.just(obtenerMensajeErrorAmigable(resolvedModel, e));
         }
         if (respuestaDirecta != null) {
             HabitacionSearchTool.CURRENT_USER_PROMPT.remove();
@@ -2425,7 +2429,7 @@ public class HotelChatServiceImpl implements HotelChatService {
 
         try {
             String sysCtx = construirContextoSistema(currentUser, resolverHotelEnContexto(prompt, scopedConvId));
-            return clientResolver.resolve(model)
+            return clientResolver.resolve(resolvedModel)
                     .prompt()
                     .system(sysCtx)
                     .user(prompt)
@@ -2437,19 +2441,20 @@ public class HotelChatServiceImpl implements HotelChatService {
                         HabitacionSearchTool.CURRENT_AUTH_USER.remove();
                     })
                     .onErrorResume(e -> {
-                        log.error("Error en streaming con el modelo AI ({}): {}", model, e.getMessage());
-                        return Flux.just(obtenerMensajeErrorAmigable(model, e));
+                        log.error("Error en streaming con el modelo AI ({}): {}", resolvedModel, e.getMessage());
+                        return Flux.just(obtenerMensajeErrorAmigable(resolvedModel, e));
                     });
         } catch (Exception e) {
             HabitacionSearchTool.CURRENT_USER_PROMPT.remove();
             HabitacionSearchTool.CURRENT_AUTH_USER.remove();
-            log.error("Error inicial al iniciar stream con el modelo AI ({}): {}", model, e.getMessage(), e);
-            return Flux.just(obtenerMensajeErrorAmigable(model, e));
+            log.error("Error inicial al iniciar stream con el modelo AI ({}): {}", resolvedModel, e.getMessage(), e);
+            return Flux.just(obtenerMensajeErrorAmigable(resolvedModel, e));
         }
     }
 
     private String obtenerMensajeErrorAmigable(String model, Throwable ex) {
-        boolean isOllama = "ollama".equalsIgnoreCase(model);
+        String resolvedModel = clientResolver.resolveModelName(model);
+        boolean isOllama = !"gemini".equalsIgnoreCase(resolvedModel);
         StringBuilder fullMsg = new StringBuilder();
         Throwable curr = ex;
         while (curr != null) {

@@ -8,6 +8,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.core.annotation.Order;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
@@ -21,6 +22,7 @@ import java.time.LocalDateTime;
  * - HUESPED (Huésped de pruebas)
  */
 @Component
+@Order(10) // Ejecutar antes de HistoricoReservasSeeder (@Order(20)) para asociar admin y reserva demo de huésped
 @RequiredArgsConstructor
 @Slf4j
 public class AdminSeeder implements ApplicationRunner {

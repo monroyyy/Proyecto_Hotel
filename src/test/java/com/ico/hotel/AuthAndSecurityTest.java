@@ -89,6 +89,7 @@ class AuthAndSecurityTest {
         RegistroRequest req = new RegistroRequest();
         req.setNombre("Ana López");
         req.setEmail("ana.lopez@ejemplo.com");
+        req.setTelefono("5512345678");
         req.setPassword("Segura123");
 
         when(usuarioRepository.existsByEmailIgnoreCase("ana.lopez@ejemplo.com")).thenReturn(false);
@@ -127,6 +128,7 @@ class AuthAndSecurityTest {
         RegistroRequest req = new RegistroRequest();
         req.setNombre("Ana López");
         req.setEmail("duplicado@ejemplo.com");
+        req.setTelefono("5512345678");
         req.setPassword("Segura123");
 
         Usuario verificadoExistente = new Usuario();

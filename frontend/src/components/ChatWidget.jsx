@@ -8,6 +8,7 @@ import { marked } from 'marked';
 import ConfirmDialog from './ConfirmDialog';
 import { useAuth } from '../context/AuthContext';
 import { API_BASE_URL, getStoredToken, clearAuthSession } from '../api/hotelApi';
+import { obtenerModeloIaPorDefecto } from '../utils/aiModel';
 import './ChatWidget.css';
 
 // Configurar marked para saltos de línea automáticos y tablas
@@ -694,7 +695,8 @@ export default function ChatWidget() {
     const [isLoading, setIsLoading] = useState(false);
     const [streamingMsgIndex, setStreamingMsgIndex] = useState(null);
     const [fadingWaveIndex, setFadingWaveIndex] = useState(null);
-    const [model, setModel] = useState('ollama');
+    // Motor de IA inicial: Gemini en producción/remoto (o VITE_DEFAULT_AI_MODEL), Ollama en local
+    const [model, setModel] = useState(() => obtenerModeloIaPorDefecto());
     const messagesContainerRef = useRef(null);
     const messagesEndRef = useRef(null);
     const abortControllerRef = useRef(null);
