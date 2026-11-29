@@ -6,33 +6,53 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.MediaType;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClient;
 
 import java.nio.charset.StandardCharsets;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * Servicio para el envío de correos electrónicos de verificación mediante Gmail SMTP.
+ * Servicio para el envío de correos electrónicos mediante Brevo API HTTPS
+ * (producción)
+ * o Gmail SMTP (respaldo local).
  */
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class EmailService {
 
+    private static final String BREVO_API_URL = "https://api.brevo.com/v3/smtp/email";
+
     private final JavaMailSender mailSender;
     private final PreReservaPdfService preReservaPdfService;
+    private final RestClient restClient = RestClient.create();
 
     @Value("${spring.mail.username:}")
     private String mailFrom;
 
     @Value("${spring.mail.password:}")
     private String mailPassword;
+
+    @Value("${BREVO_API_KEY:}")
+    private String brevoApiKey;
+
+    @Value("${MAIL_FROM:}")
+    private String configuredMailFrom;
+
+    @Value("${MAIL_FROM_NAME:Hotel Paraíso}")
+    private String configuredMailFromName;
 
     @Value("${app.frontend.url:http://localhost:5173}")
     private String frontendUrl;
@@ -43,7 +63,8 @@ public class EmailService {
     @jakarta.annotation.PostConstruct
     public void normalizarCredencialesSmtp() {
         if (mailPassword != null) {
-            // Las contraseñas de aplicación de Gmail suelen copiarse en 4 bloques separados por espacios
+            // Las contraseñas de aplicación de Gmail suelen copiarse en 4 bloques separados
+            // por espacios
             String cleanPass = mailPassword.replaceAll("\\s+", "");
             if (mailSender instanceof org.springframework.mail.javamail.JavaMailSenderImpl impl) {
                 impl.setPassword(cleanPass);
@@ -54,18 +75,84 @@ public class EmailService {
         }
     }
 
+    private boolean isBrevoConfigured() {
+        return brevoApiKey != null && !brevoApiKey.isBlank();
+    }
+
+    private boolean isSmtpConfigured() {
+        return mailFrom != null && !mailFrom.isBlank() && !mailFrom.contains("tu_correo@")
+                && mailPassword != null && !mailPassword.isBlank() && !mailPassword.contains("xxxx");
+    }
+
+    private boolean isMailTransportConfigured() {
+        return isBrevoConfigured() || isSmtpConfigured();
+    }
+
+    private String resolveSenderEmail() {
+        if (configuredMailFrom != null && !configuredMailFrom.isBlank()) {
+            return configuredMailFrom.trim();
+        }
+        return mailFrom != null ? mailFrom.trim() : "";
+    }
+
+    private void enviarCorreo(String remitenteNombre, String destinatario, String asunto, String html,
+            String adjuntoNombre, byte[] adjuntoBytes) throws Exception {
+        String senderEmail = resolveSenderEmail();
+        String senderName = (remitenteNombre != null && !remitenteNombre.isBlank())
+                ? remitenteNombre
+                : configuredMailFromName;
+
+        if (isBrevoConfigured()) {
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("sender", Map.of("name", senderName, "email", senderEmail));
+            payload.put("to", List.of(Map.of("email", destinatario)));
+            payload.put("subject", asunto);
+            payload.put("htmlContent", html);
+
+            if (adjuntoNombre != null && adjuntoBytes != null && adjuntoBytes.length > 0) {
+                payload.put("attachment", List.of(Map.of(
+                        "name", adjuntoNombre,
+                        "content", Base64.getEncoder().encodeToString(adjuntoBytes))));
+            }
+
+            restClient.post()
+                    .uri(BREVO_API_URL)
+                    .header("api-key", brevoApiKey.trim())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .accept(MediaType.APPLICATION_JSON)
+                    .body(payload)
+                    .retrieve()
+                    .toBodilessEntity();
+            return;
+        }
+
+        MimeMessage message = mailSender.createMimeMessage();
+        MimeMessageHelper helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
+        helper.setFrom(senderEmail, senderName);
+        helper.setTo(destinatario);
+        helper.setSubject(asunto);
+        helper.setText(html, true);
+        if (adjuntoNombre != null && adjuntoBytes != null && adjuntoBytes.length > 0) {
+            helper.addAttachment(adjuntoNombre, new ByteArrayResource(adjuntoBytes), "application/pdf");
+        }
+        mailSender.send(message);
+    }
+
     /**
-     * Envía de forma asíncrona el correo de confirmación de Pre-reserva con su comprobante PDF adjunto.
+     * Envía de forma asíncrona el correo de confirmación de Pre-reserva con su
+     * comprobante PDF adjunto.
      */
     public void enviarCorreoPreReservaConPdf(Reserva r) {
-        if (r == null || r.getHuesped() == null || r.getHuesped().getEmail() == null || r.getHuesped().getEmail().isBlank()) {
+        if (r == null || r.getHuesped() == null || r.getHuesped().getEmail() == null
+                || r.getHuesped().getEmail().isBlank()) {
             return;
         }
         String destinatario = r.getHuesped().getEmail().trim();
         String nombre = r.getHuesped().getNombre() != null ? r.getHuesped().getNombre() : "Huésped";
         String folio = r.getFolio() != null ? r.getFolio() : "PRE-RESERVA";
         String hotelNombre = (r.getHabitacion() != null && r.getHabitacion().getHotel() != null)
-                ? r.getHabitacion().getHotel().getNombre() : "Hotel Paraíso";
+                ? r.getHabitacion().getHotel().getNombre()
+                : "Hotel Paraíso";
         String habNum = r.getHabitacion() != null ? "#" + r.getHabitacion().getNumero() : "";
         String entrada = r.getFechaEntrada() != null ? r.getFechaEntrada().toString() : "";
         String salida = r.getFechaSalida() != null ? r.getFechaSalida().toString() : "";
@@ -79,38 +166,38 @@ public class EmailService {
             return;
         }
 
-        if (mailFrom == null || mailFrom.isBlank() || mailFrom.contains("tu_correo@")
-                || mailPassword == null || mailPassword.isBlank() || mailPassword.contains("xxxx")) {
-            log.warn("[MODO DESARROLLO - SMTP NO CONFIGURADO] PDF de Pre-reserva {} generado ({} bytes) para {}.",
+        if (!isMailTransportConfigured()) {
+            log.warn("[MODO DESARROLLO - CORREO NO CONFIGURADO] PDF de Pre-reserva {} generado ({} bytes) para {}.",
                     folio, pdfBytes.length, destinatario);
             return;
         }
 
         CompletableFuture.runAsync(() -> {
             try {
-                MimeMessage message = mailSender.createMimeMessage();
-                MimeMessageHelper helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
-                helper.setFrom(mailFrom, "Hotel Paraíso - Reservaciones");
-                helper.setTo(destinatario);
-                helper.setSubject("Comprobante de Pre-reserva " + folio + " — " + hotelNombre);
-
                 String html = "<div style=\"font-family:Arial,sans-serif;max-width:560px;margin:0 auto;color:#1e293b;\">"
                         + "<div style=\"background:#16324f;color:#ffffff;padding:20px 24px;border-radius:8px 8px 0 0;\">"
                         + "<h2 style=\"margin:0;font-size:18px;\">Hotel Paraíso</h2>"
-                        + "<p style=\"margin:4px 0 0;font-size:12px;color:#cbd5e1;\">Comprobante de Pre-reserva · Folio " + folio + "</p>"
+                        + "<p style=\"margin:4px 0 0;font-size:12px;color:#cbd5e1;\">Comprobante de Pre-reserva · Folio "
+                        + folio + "</p>"
                         + "</div>"
                         + "<div style=\"border:1px solid #e2e8f0;border-top:none;padding:24px;border-radius:0 0 8px 8px;\">"
                         + "<p>Hola <strong>" + nombre + "</strong>,</p>"
                         + "<p>Tu pre-reserva en <strong>" + hotelNombre + "</strong> (Habitación " + habNum
-                        + ", del <strong>" + entrada + "</strong> al <strong>" + salida + "</strong>) ha sido registrada.</p>"
+                        + ", del <strong>" + entrada + "</strong> al <strong>" + salida
+                        + "</strong>) ha sido registrada.</p>"
                         + "<p>Adjuntamos el comprobante oficial en PDF con el desglose de tarifa, anticipo del 50% y vigencia de apartado.</p>"
                         + "<p style=\"font-size:12px;color:#64748b;margin-top:20px;\">Este correo es informativo; por seguridad no solicitamos datos de tarjeta por chat ni por correo.</p>"
                         + "</div></div>";
 
-                helper.setText(html, true);
-                helper.addAttachment("PreReserva_" + folio + ".pdf", new ByteArrayResource(pdfBytes), "application/pdf");
-                mailSender.send(message);
-                log.info("Correo de Pre-reserva {} con PDF adjunto ({} bytes) enviado a {}", folio, pdfBytes.length, destinatario);
+                enviarCorreo(
+                        "Hotel Paraíso - Reservaciones",
+                        destinatario,
+                        "Comprobante de Pre-reserva " + folio + " — " + hotelNombre,
+                        html,
+                        "PreReserva_" + folio + ".pdf",
+                        pdfBytes);
+                log.info("Correo de Pre-reserva {} con PDF adjunto ({} bytes) enviado a {}", folio, pdfBytes.length,
+                        destinatario);
             } catch (Exception e) {
                 log.error("Error al enviar correo de Pre-reserva {} a {}: {}", folio, destinatario, e.getMessage());
             }
@@ -124,34 +211,30 @@ public class EmailService {
         String baseUrl = frontendUrl.endsWith("/") ? frontendUrl.substring(0, frontendUrl.length() - 1) : frontendUrl;
         String enlaceVerificacion = baseUrl + "/verificar-correo?token=" + token + "&email=" + destinatario;
 
-        if (mailFrom == null || mailFrom.isBlank() || mailFrom.contains("tu_correo@")
-                || mailPassword == null || mailPassword.isBlank() || mailPassword.contains("xxxx")) {
+        if (!isMailTransportConfigured()) {
             log.warn("====================================================================================");
-            log.warn("[MODO DESARROLLO - SMTP NO CONFIGURADO EN .env]");
+            log.warn("[MODO DESARROLLO - CORREO NO CONFIGURADO EN .env]");
             log.warn("Destinatario: {} ({})", nombreUsuario, destinatario);
             log.warn("CÓDIGO DE VERIFICACIÓN (4 DÍGITOS): {}", codigo);
             log.warn("Enlace de verificación generado: {}", enlaceVerificacion);
-            log.warn("Configure MAIL_USERNAME y MAIL_PASSWORD en su archivo .env para envío real por Gmail.");
+            log.warn("Configure BREVO_API_KEY o MAIL_USERNAME/MAIL_PASSWORD para envío real.");
             log.warn("====================================================================================");
             return false;
         }
 
         try {
-            MimeMessage message = mailSender.createMimeMessage();
-            MimeMessageHelper helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
-
-            helper.setFrom(mailFrom, "Hotel Paraíso - Reservaciones");
-            helper.setTo(destinatario);
-            helper.setSubject("Tu código de verificación: " + codigo + " - Hotel Paraíso");
-
             String html = construirPlantillaHtml(nombreUsuario, enlaceVerificacion, codigo, expirationMinutes);
-            helper.setText(html, true);
-
-            mailSender.send(message);
+            enviarCorreo(
+                    "Hotel Paraíso - Reservaciones",
+                    destinatario,
+                    "Tu código de verificación: " + codigo + " - Hotel Paraíso",
+                    html,
+                    null,
+                    null);
             log.info("Correo de verificación con código {} enviado exitosamente a: {}", codigo, destinatario);
             return true;
         } catch (Exception e) {
-            log.error("No se pudo enviar el correo vía SMTP a {}: {}. Código de 4 dígitos de respaldo: {}",
+            log.error("No se pudo enviar el correo a {}: {}. Código de 4 dígitos de respaldo: {}",
                     destinatario, e.getMessage(), codigo);
             return false;
         }
@@ -162,13 +245,15 @@ public class EmailService {
         if (codigo != null && codigo.length() == 4) {
             StringBuilder sb = new StringBuilder();
             for (char c : codigo.toCharArray()) {
-                sb.append("<span style=\"display: inline-block; width: 48px; height: 56px; line-height: 56px; margin: 0 6px; background: #f5f0e8; border: 2px solid #b85d38; border-radius: 10px; font-size: 26px; font-weight: 800; color: #16324f; text-align: center; font-family: monospace;\">")
-                  .append(c)
-                  .append("</span>");
+                sb.append(
+                        "<span style=\"display: inline-block; width: 48px; height: 56px; line-height: 56px; margin: 0 6px; background: #f5f0e8; border: 2px solid #b85d38; border-radius: 10px; font-size: 26px; font-weight: 800; color: #16324f; text-align: center; font-family: monospace;\">")
+                        .append(c)
+                        .append("</span>");
             }
             digitosHtml = sb.toString();
         } else {
-            digitosHtml = "<span style=\"font-size: 28px; font-weight: 800; letter-spacing: 8px; color: #16324f;\">" + codigo + "</span>";
+            digitosHtml = "<span style=\"font-size: 28px; font-weight: 800; letter-spacing: 8px; color: #16324f;\">"
+                    + codigo + "</span>";
         }
 
         return """
@@ -195,40 +280,40 @@ public class EmailService {
                         </p>
                     </div>
                 </div>
-                """.formatted(nombre, digitosHtml, enlace, minutos);
+                """
+                .formatted(nombre, digitosHtml, enlace, minutos);
     }
 
     /**
-     * Envía de forma asíncrona el código OTP de 6 dígitos para recuperación de contraseña.
+     * Envía de forma asíncrona el código OTP de 6 dígitos para recuperación de
+     * contraseña.
      * Por seguridad, nunca registra el código en los logs de la aplicación.
      */
     @Async("mailTaskExecutor")
-    public CompletableFuture<Boolean> enviarCorreoRecuperacion(String destinatario, String nombreUsuario, String codigo6Digitos) {
+    public CompletableFuture<Boolean> enviarCorreoRecuperacion(String destinatario, String nombreUsuario,
+            String codigo6Digitos) {
         String baseUrl = frontendUrl.endsWith("/") ? frontendUrl.substring(0, frontendUrl.length() - 1) : frontendUrl;
         String enlaceRecuperacion = baseUrl + "/recuperar-password?email=" + destinatario;
 
-        if (mailFrom == null || mailFrom.isBlank() || mailFrom.contains("tu_correo@")
-                || mailPassword == null || mailPassword.isBlank() || mailPassword.contains("xxxx")) {
-            log.info("[RECUPERACION] Solicitud de código OTP procesada en modo local sin SMTP configurado (código omitido de logs).");
+        if (!isMailTransportConfigured()) {
+            log.info(
+                    "[RECUPERACION] Solicitud de código OTP procesada en modo local sin correo configurado (código omitido de logs).");
             return CompletableFuture.completedFuture(false);
         }
 
         try {
-            MimeMessage message = mailSender.createMimeMessage();
-            MimeMessageHelper helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
-
-            helper.setFrom(mailFrom, "Hotel Paraíso - Seguridad");
-            helper.setTo(destinatario);
-            helper.setSubject("Código de recuperación de contraseña - Hotel Paraíso");
-
             String html = construirPlantillaRecuperacionHtml(nombreUsuario, enlaceRecuperacion, codigo6Digitos, 15);
-            helper.setText(html, true);
-
-            mailSender.send(message);
-            log.info("Correo de recuperación enviado vía SMTP correctamente.");
+            enviarCorreo(
+                    "Hotel Paraíso - Seguridad",
+                    destinatario,
+                    "Código de recuperación de contraseña - Hotel Paraíso",
+                    html,
+                    null,
+                    null);
+            log.info("Correo de recuperación enviado correctamente.");
             return CompletableFuture.completedFuture(true);
         } catch (Exception e) {
-            log.error("No se pudo enviar el correo de recuperación vía SMTP: {}", e.getMessage());
+            log.error("No se pudo enviar el correo de recuperación: {}", e.getMessage());
             return CompletableFuture.completedFuture(false);
         }
     }
@@ -237,9 +322,10 @@ public class EmailService {
         StringBuilder sb = new StringBuilder();
         if (codigo != null) {
             for (char c : codigo.toCharArray()) {
-                sb.append("<span style=\"display: inline-block; width: 42px; height: 50px; line-height: 50px; margin: 0 4px; background: #f5f0e8; border: 2px solid #16324f; border-radius: 10px; font-size: 24px; font-weight: 800; color: #16324f; text-align: center; font-family: monospace;\">")
-                  .append(c)
-                  .append("</span>");
+                sb.append(
+                        "<span style=\"display: inline-block; width: 42px; height: 50px; line-height: 50px; margin: 0 4px; background: #f5f0e8; border: 2px solid #16324f; border-radius: 10px; font-size: 24px; font-weight: 800; color: #16324f; text-align: center; font-family: monospace;\">")
+                        .append(c)
+                        .append("</span>");
             }
         }
         String nombreSeguro = (nombre != null && !nombre.isBlank()) ? nombre : "viajero";
@@ -266,11 +352,13 @@ public class EmailService {
                         </p>
                     </div>
                 </div>
-                """.formatted(nombreSeguro, sb.toString(), enlace, minutos);
+                """
+                .formatted(nombreSeguro, sb.toString(), enlace, minutos);
     }
 
     /**
-     * Envía de forma asíncrona un correo de confirmación de seguridad cuando el usuario actualiza su contraseña.
+     * Envía de forma asíncrona un correo de confirmación de seguridad cuando el
+     * usuario actualiza su contraseña.
      */
     @Async("mailTaskExecutor")
     public CompletableFuture<Boolean> enviarCorreoCambioPassword(String destinatario, String nombreUsuario) {
@@ -283,29 +371,26 @@ public class EmailService {
         String fechaHora = ZonedDateTime.now(ZoneId.of("America/Mexico_City"))
                 .format(DateTimeFormatter.ofPattern("dd/MM/yyyy 'a las' HH:mm 'hrs'"));
 
-        if (mailFrom == null || mailFrom.isBlank() || mailFrom.contains("tu_correo@")
-                || mailPassword == null || mailPassword.isBlank() || mailPassword.contains("xxxx")) {
-            log.info("[SEGURIDAD - MODO LOCAL SIN SMTP] Aviso de cambio de contraseña generado para {} ({}).",
+        if (!isMailTransportConfigured()) {
+            log.info("[SEGURIDAD - MODO LOCAL SIN CORREO] Aviso de cambio de contraseña generado para {} ({}).",
                     correoDestino, fechaHora);
             return CompletableFuture.completedFuture(false);
         }
 
         try {
-            MimeMessage message = mailSender.createMimeMessage();
-            MimeMessageHelper helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
-
-            helper.setFrom(mailFrom, "Hotel Paraíso - Seguridad");
-            helper.setTo(correoDestino);
-            helper.setSubject("Confirmación: tu contraseña ha sido actualizada - Hotel Paraíso");
-
             String html = construirPlantillaCambioPasswordHtml(nombreUsuario, fechaHora, enlaceRecuperacion);
-            helper.setText(html, true);
-
-            mailSender.send(message);
-            log.info("Correo de confirmación de cambio de contraseña enviado vía SMTP a {}", correoDestino);
+            enviarCorreo(
+                    "Hotel Paraíso - Seguridad",
+                    correoDestino,
+                    "Confirmación: tu contraseña ha sido actualizada - Hotel Paraíso",
+                    html,
+                    null,
+                    null);
+            log.info("Correo de confirmación de cambio de contraseña enviado a {}", correoDestino);
             return CompletableFuture.completedFuture(true);
         } catch (Exception e) {
-            log.error("No se pudo enviar el correo de confirmación de cambio de contraseña a {}: {}", correoDestino, e.getMessage());
+            log.error("No se pudo enviar el correo de confirmación de cambio de contraseña a {}: {}", correoDestino,
+                    e.getMessage());
             return CompletableFuture.completedFuture(false);
         }
     }
@@ -336,6 +421,7 @@ public class EmailService {
                         </div>
                     </div>
                 </div>
-                """.formatted(nombreSeguro, fechaHora, enlaceRecuperacion);
+                """
+                .formatted(nombreSeguro, fechaHora, enlaceRecuperacion);
     }
 }
