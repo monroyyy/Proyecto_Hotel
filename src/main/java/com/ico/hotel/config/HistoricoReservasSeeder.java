@@ -71,15 +71,18 @@ public class HistoricoReservasSeeder implements ApplicationRunner {
     @Transactional
     public void run(ApplicationArguments args) {
         long conteoActual = reservaRepository.count();
+        Usuario adminUsuario = usuarioRepository.findByEmailIgnoreCase("admin@hotelparaiso.com").orElse(null);
+        Usuario huespedUsuario = usuarioRepository.findByEmailIgnoreCase("huesped@hotelparaiso.com").orElse(null);
+        List<Habitacion> habitaciones = habitacionRepository.findAll();
+
         if (conteoActual >= 40) {
-            log.info("HistoricoReservasSeeder: Ya existen {} reservaciones registradas. Se omite carga histórica.", conteoActual);
+            // Completar histórico 2020-2026 de forma idempotente para habitaciones recién agregadas sin reservaciones previas
+            int generadasExtra = asegurarHistoricoHabitacionesNuevas(habitaciones, adminUsuario);
+            log.info("HistoricoReservasSeeder: Ya existen {} reservaciones registradas (backfill nuevas habitaciones: {}).",
+                    conteoActual, generadasExtra);
             return;
         }
 
-        Usuario adminUsuario = usuarioRepository.findByEmailIgnoreCase("admin@hotelparaiso.com").orElse(null);
-        Usuario huespedUsuario = usuarioRepository.findByEmailIgnoreCase("huesped@hotelparaiso.com").orElse(null);
-
-        List<Habitacion> habitaciones = habitacionRepository.findAll();
         if (habitaciones.isEmpty()) {
             log.warn("HistoricoReservasSeeder: No hay habitaciones disponibles en el catálogo. Se omite seeder.");
             return;
@@ -269,6 +272,133 @@ public class HistoricoReservasSeeder implements ApplicationRunner {
         asegurarReservaDemoHuesped(huespedUsuario, habitaciones, activasFuturas, hoy, ahora);
         log.info("HistoricoReservasSeeder: Generadas {} reservaciones (histórico hasta {} y futuras activas).",
                 historico.size(), limiteHistorico);
+    }
+
+    /**
+     * Siembra datos históricos 2020-2026 únicamente para habitaciones activas que aún no tienen
+     * ninguna reservación registrada (por ejemplo, habitaciones agregadas en migraciones posteriores).
+     * Es 100% idempotente: una vez pobladas, no vuelve a insertar registros.
+     */
+    private int asegurarHistoricoHabitacionesNuevas(List<Habitacion> habitaciones, Usuario adminUsuario) {
+        if (habitaciones == null || habitaciones.isEmpty()) return 0;
+
+        Set<Integer> idsConHistorial = new HashSet<>(reservaRepository.findHabitacionesConHistorial());
+        List<Habitacion> sinHistorial = habitaciones.stream()
+                .filter(h -> h.getIdHabitacion() != null && !idsConHistorial.contains(h.getIdHabitacion()))
+                .toList();
+
+        if (sinHistorial.isEmpty()) return 0;
+
+        LocalDate hoy = LocalDate.now(clockActual());
+        LocalDateTime ahora = LocalDateTime.now(clockActual());
+        LocalDate limiteHistorico = hoy.minusDays(1);
+        List<Huesped> catalogoHuespedes = asegurarHuespedes();
+
+        int anioFin = Math.max(2026, hoy.getYear());
+        List<Reserva> nuevas = new ArrayList<>();
+        double[] factoresMes = {
+                1.10, 0.85, 1.20, 1.25, 0.80, 1.00,
+                1.35, 1.40, 0.75, 0.85, 1.10, 1.45
+        };
+
+        for (Habitacion hab : sinHistorial) {
+            Random rnd = new Random(20261128L + hab.getIdHabitacion() * 997L);
+            TipoHabitacion tipo = hab.getTipoHabitacion();
+            BigDecimal precioBase = (tipo != null && tipo.getPrecioBase() != null)
+                    ? tipo.getPrecioBase()
+                    : BigDecimal.valueOf(1200.00);
+            int seqHab = 1;
+
+            for (int ano = 2020; ano <= anioFin; ano++) {
+                // Entre 8 y 14 estancias históricas por año y por habitación según temporada
+                for (int mes = 1; mes <= 12; mes++) {
+                    if (rnd.nextDouble() > Math.min(0.92, 0.55 * factoresMes[mes - 1])) continue;
+
+                    int diaEntrada = 1 + rnd.nextInt(23);
+                    int noches = 2 + rnd.nextInt(3);
+                    LocalDate fechaEntrada = LocalDate.of(ano, mes, diaEntrada);
+                    LocalDate fechaSalida = fechaEntrada.plusDays(noches);
+                    if (fechaSalida.isAfter(limiteHistorico)) continue;
+
+                    Huesped huesped = catalogoHuespedes.get(rnd.nextInt(catalogoHuespedes.size()));
+                    boolean esAlta = (mes == 12 || mes == 7 || mes == 8 || mes == 3 || mes == 4);
+                    BigDecimal tarifaNoche = esAlta
+                            ? precioBase.multiply(BigDecimal.valueOf(1.25)).setScale(2, RoundingMode.HALF_UP)
+                            : precioBase;
+                    BigDecimal total = tarifaNoche.multiply(BigDecimal.valueOf(noches));
+                    BigDecimal anticipo = total.multiply(BigDecimal.valueOf(0.50)).setScale(2, RoundingMode.HALF_UP);
+                    String metodo = METODOS_PAGO[rnd.nextInt(METODOS_PAGO.length)];
+
+                    Reserva r = new Reserva();
+                    String folio = String.format("HP-H%02d-%04d-%03d", hab.getIdHabitacion(), ano, seqHab++);
+                    if (reservaRepository.existsByFolioIgnoreCase(folio)) continue;
+                    r.setFolio(folio);
+                    r.setHabitacion(hab);
+                    r.setHuesped(huesped);
+                    r.setUsuario(adminUsuario);
+                    r.setFechaEntrada(fechaEntrada);
+                    r.setFechaSalida(fechaSalida);
+                    r.setNoches(noches);
+                    r.setAdultos(1 + rnd.nextInt(Math.max(tipo != null && tipo.getCapacidad() != null ? tipo.getCapacidad() : 2, 1)));
+                    r.setNinos(rnd.nextInt(2));
+                    r.setCuna(rnd.nextDouble() < 0.12);
+                    r.setCamaExtra(rnd.nextDouble() < 0.15);
+                    r.setPlantaBajaSolicitada(hab.getPiso() != null && hab.getPiso() == 1 && rnd.nextDouble() < 0.35);
+                    r.setTotal(total);
+                    r.setAnticipo(anticipo);
+                    r.setMetodoPago(metodo);
+                    r.setRecepcionista(RECEPCIONISTAS[rnd.nextInt(RECEPCIONISTAS.length)]);
+
+                    LocalDateTime creacion = fechaEntrada.minusDays(4 + rnd.nextInt(15))
+                            .atTime(9 + rnd.nextInt(10), rnd.nextInt(60));
+                    if (creacion.isAfter(ahora)) creacion = ahora.minusDays(1);
+                    r.setFechaCreacion(creacion);
+
+                    double prob = rnd.nextDouble();
+                    if (prob < 0.80) {
+                        r.setEstado(Reserva.FINALIZADA);
+                        r.setSaldo(BigDecimal.ZERO);
+                        r.setMetodoPagoSaldo(METODOS_PAGO[rnd.nextInt(METODOS_PAGO.length)]);
+                        r.setCheckInAt(fechaEntrada.atTime(15, 0));
+                        r.setCheckOutAt(fechaSalida.atTime(12, 0));
+                    } else if (prob < 0.93) {
+                        r.setEstado(Reserva.CANCELADA);
+                        r.setFechaCancelacion(fechaEntrada.minusDays(1 + rnd.nextInt(5)).atTime(10, 0));
+                        r.setTitularReembolso(huesped.getNombre());
+                        r.setBancoReembolso(BANCOS[rnd.nextInt(BANCOS.length)]);
+                        r.setClabeReembolso(String.format("012%015d", Math.abs(rnd.nextLong()) % 1_000_000_000_000_000L));
+                        r.setReembolsoAutorizadoPor("Don Roberto (Gerente General)");
+                        double tipoCanc = rnd.nextDouble();
+                        if (tipoCanc < 0.50) {
+                            r.setMontoReembolso(anticipo);
+                            r.setSaldo(BigDecimal.ZERO);
+                            r.setMotivoCancelacion("Cancelación con más de 72 hrs de anticipación (reembolso 100%).");
+                        } else if (tipoCanc < 0.80) {
+                            BigDecimal devuelto = anticipo.multiply(BigDecimal.valueOf(0.50)).setScale(2, RoundingMode.HALF_UP);
+                            r.setMontoReembolso(devuelto);
+                            r.setSaldo(anticipo.subtract(devuelto));
+                            r.setMotivoCancelacion("Cancelación entre 48 y 72 hrs (penalización 50%, reembolso 50%).");
+                        } else {
+                            r.setMontoReembolso(BigDecimal.ZERO);
+                            r.setSaldo(anticipo);
+                            r.setMotivoCancelacion("Cancelación con menos de 48 hrs (sin derecho a reembolso).");
+                        }
+                    } else {
+                        r.setEstado(Reserva.NO_SHOW);
+                        r.setSaldo(anticipo);
+                        r.setObservaciones("Declarado No-Show formal a las 22:00 hrs por inasistencia sin notificación.");
+                    }
+                    nuevas.add(r);
+                }
+            }
+        }
+
+        if (!nuevas.isEmpty()) {
+            reservaRepository.saveAll(nuevas);
+            log.info("HistoricoReservasSeeder: Backfill completado — {} reservaciones históricas generadas para {} habitaciones nuevas.",
+                    nuevas.size(), sinHistorial.size());
+        }
+        return nuevas.size();
     }
 
     private boolean traslapaConExistentes(List<Reserva> existentes, Integer idHabitacion, LocalDate entrada, LocalDate salida) {

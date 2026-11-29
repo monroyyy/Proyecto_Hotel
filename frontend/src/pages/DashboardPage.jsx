@@ -470,16 +470,7 @@ export default function DashboardPage() {
             {/* CABECERA EJECUTIVA */}
             <header className="dash-header dash-anim-up">
                 <div>
-                    <div className="dash-eyebrow">
-                        <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true">
-                            <circle cx="4" cy="4" r="4" fill="#2d5a43" className="dash-pulse-dot" />
-                        </svg>
-                        <span>Dirección Hotelera</span>
-                        <span className="dash-eyebrow-meta">
-                            &middot; {user?.nombre || 'Don Roberto'}
-                        </span>
-                    </div>
-                    <h1 className="dash-title">Dashboard Financiero</h1>
+                    <h1 className="dash-title">Panel Financiero</h1>
                 </div>
 
                 {/* Barra unificada de filtros */}

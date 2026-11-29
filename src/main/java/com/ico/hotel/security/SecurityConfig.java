@@ -53,8 +53,18 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        // CORS * universal compatible con credentials/Bearer JWT (refleja el origen dinámicamente)
-        configuration.setAllowedOriginPatterns(List.of("*"));
+        // Parsear orígenes permitidos desde CORS_ALLOWED_ORIGINS (soporta patrones y '*' explícito)
+        List<String> origenes = allowedOrigins == null
+                ? List.of()
+                : Arrays.stream(allowedOrigins.split(","))
+                        .map(String::trim)
+                        .map(s -> s.replaceAll("/+$", ""))
+                        .filter(s -> !s.isEmpty())
+                        .toList();
+        if (origenes.isEmpty()) {
+            origenes = List.of("http://localhost:5173", "http://127.0.0.1:5173");
+        }
+        configuration.setAllowedOriginPatterns(origenes);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"));
         configuration.setAllowedHeaders(List.of("*"));
         configuration.setExposedHeaders(List.of("Authorization", "Content-Disposition"));
@@ -99,6 +109,8 @@ public class SecurityConfig {
                 )
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                        // Endpoint público de salud (healthcheck de Railway/Docker)
+                        .requestMatchers("/api/health").permitAll()
                         // Endpoints públicos de autenticación
                         .requestMatchers(
                                 "/api/auth/registro",

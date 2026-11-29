@@ -459,16 +459,7 @@ export default function ConsultasPage() {
             {/* CABECERA EDITORIAL */}
             <header className="con-header con-anim-up">
                 <div>
-                    <div className="con-eyebrow">
-                        <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true">
-                            <circle cx="4" cy="4" r="4" fill="#2d5a43" />
-                        </svg>
-                        <span>Consultas Rápidas</span>
-                        <span className="con-eyebrow-meta">
-                            &middot; {user?.nombre || 'Don Roberto'}
-                        </span>
-                    </div>
-                    <h1 className="con-title">Consultas SQL</h1>
+                    <h1 className="con-title">Consultas Rápidas</h1>
                 </div>
             </header>
 

@@ -49,7 +49,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
+// Desactivar job automático para probar la configuración con ReservaExpiracionJob deshabilitado y purgas activas
+@SpringBootTest(properties = {
+        "app.jobs.expiracion-enabled=false",
+        "app.jobs.expiracion-dry-run=true"
+})
 class Bloque4BRevocacionYRateLimiterTest extends AbstractMysqlTestcontainerTest {
 
     @Autowired
@@ -382,6 +386,7 @@ class Bloque4BRevocacionYRateLimiterTest extends AbstractMysqlTestcontainerTest 
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "nombre", "Intento Sin Verificar",
                                 "email", emailMostrador,
+                                "telefono", "5512345678",
                                 "password", "ClaveSegura1"
                         ))))
                 .andExpect(status().isCreated())
@@ -454,6 +459,7 @@ class Bloque4BRevocacionYRateLimiterTest extends AbstractMysqlTestcontainerTest 
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "nombre", "Tercero No Verificado",
                                 "email", email,
+                                "telefono", "5512345678",
                                 "password", "ClaveInicial1"
                         ))))
                 .andExpect(status().isCreated())
@@ -475,6 +481,7 @@ class Bloque4BRevocacionYRateLimiterTest extends AbstractMysqlTestcontainerTest 
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "nombre", "Propietario Legitimo",
                                 "email", email,
+                                "telefono", "5512345678",
                                 "password", "ClavePropia1"
                         ))))
                 .andExpect(status().isConflict());
@@ -487,6 +494,7 @@ class Bloque4BRevocacionYRateLimiterTest extends AbstractMysqlTestcontainerTest 
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "nombre", "Propietario Legitimo",
                                 "email", email,
+                                "telefono", "5512345678",
                                 "password", "ClavePropia1"
                         ))))
                 .andExpect(status().isCreated())
@@ -525,6 +533,7 @@ class Bloque4BRevocacionYRateLimiterTest extends AbstractMysqlTestcontainerTest 
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "nombre", "Otro Intento",
                                 "email", email,
+                                "telefono", "5512345678",
                                 "password", "ClaveOtra1"
                         ))))
                 .andExpect(status().isConflict());

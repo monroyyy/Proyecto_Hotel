@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
-    BedDouble, Building2, Tag, CalendarPlus, Zap,
+    Hotel, BedDouble, Building2, Tag, CalendarPlus, Zap,
     Users, LogOut, ChevronDown, TrendingUp, FileText
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -70,7 +70,7 @@ export default function AdminLayout({ children, activeTab, setActiveTab }) {
         if (rol === 'GERENTE') {
             return [
                 [
-                    { id: 'dashboard', path: '/dashboard', label: 'Dashboard', icon: TrendingUp },
+                    { id: 'dashboard', path: '/dashboard', label: 'Finanzas', icon: TrendingUp },
                     { id: 'informes', path: '/informes', label: 'Informes', icon: FileText },
                 ],
                 [
@@ -80,13 +80,13 @@ export default function AdminLayout({ children, activeTab, setActiveTab }) {
                 [
                     { id: 'hoteles', path: '/hoteles', label: 'Hoteles', icon: Building2 },
                     { id: 'tipos', path: '/tipos', label: 'Categorías', icon: Tag },
-                    { id: 'consultas', path: '/consultas', label: 'Consultas SQL', icon: Zap },
+                    { id: 'consultas', path: '/consultas', label: 'Consultas Rápidas', icon: Zap },
                     { id: 'usuarios', path: '/usuarios', label: 'Usuarios', icon: Users },
                 ],
             ];
         }
 
-        // ADMINISTRADOR: Operación técnica e infraestructura (Sin Dashboard, Sin Informes, Sin Usuarios)
+        // ADMINISTRADOR: Operación técnica e infraestructura (Sin Finanzas, Sin Informes, Sin Usuarios)
         return [
             [
                 { id: 'reservas', path: '/reservas', label: 'Reservaciones', icon: CalendarPlus },
@@ -95,7 +95,7 @@ export default function AdminLayout({ children, activeTab, setActiveTab }) {
             [
                 { id: 'hoteles', path: '/hoteles', label: 'Hoteles', icon: Building2 },
                 { id: 'tipos', path: '/tipos', label: 'Categorías', icon: Tag },
-                { id: 'consultas', path: '/consultas', label: 'Consultas SQL', icon: Zap },
+                { id: 'consultas', path: '/consultas', label: 'Consultas Rápidas', icon: Zap },
             ],
         ];
     }, [user?.rol]);
@@ -129,7 +129,10 @@ export default function AdminLayout({ children, activeTab, setActiveTab }) {
                                 onClick={() => navigate(isGerente ? '/dashboard' : '/reservas')}
                                 aria-label="Ir al inicio de Gestión Hotelera"
                             >
-                                <span className="admin-monogram" aria-hidden="true">HP</span>
+                                {/* Emblema unificado con el ícono de hotel en lugar del monograma HP */}
+                                <span className="admin-monogram" aria-hidden="true">
+                                    <Hotel size={17} />
+                                </span>
                                 <span className="admin-wordmark-brand">Hotel Paraíso</span>
                                 <span className="admin-wordmark-sep" aria-hidden="true">/</span>
                                 <span className="admin-wordmark-context">Gestión Hotelera</span>

@@ -40,42 +40,16 @@ export default function MexicoMicroMap({ activeHotel, hotels = [], onSelectHotel
                 nombre: h.ciudad || h.nombre || 'Sede',
                 hotelNombre: h.nombre,
                 x: pos.x,
-                y: pos.y,
-                clima: obtenerClimaReferencia(h)
+                y: pos.y
             };
         })
         .filter(Boolean);
 
     const activeId = activeHotel?.idHotel;
-    const puntoActivo = puntosDestinos.find((p) => p.idHotel === activeId) || null;
     const etiquetaAria = activeHotel?.ciudad || activeHotel?.nombre || 'República Mexicana';
 
     return (
         <div className="hp-micromap-card" role="region" aria-label={`Ubicación geográfica: ${etiquetaAria}`}>
-            {/* Chip de ubicación / referencia */}
-            <div className="hp-micromap-weather-pill">
-                <svg
-                    className="hp-micromap-sun-icon"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                >
-                    <circle cx="12" cy="12" r="4" />
-                    <path d="M12 2v2" />
-                    <path d="M12 20v2" />
-                    <path d="m4.93 4.93 1.41 1.41" />
-                    <path d="m17.66 17.66 1.41 1.41" />
-                    <path d="M2 12h2" />
-                    <path d="M20 12h2" />
-                    <path d="m6.34 17.66-1.41 1.41" />
-                    <path d="m19.07 4.93-1.41 1.41" />
-                </svg>
-                <span>{puntoActivo ? puntoActivo.clima : obtenerClimaReferencia(activeHotel)}</span>
-            </div>
 
             <svg
                 viewBox="0 0 793 498"
@@ -85,16 +59,16 @@ export default function MexicoMicroMap({ activeHotel, hotels = [], onSelectHotel
             >
                 <defs>
                     <linearGradient id="mexicoSandstoneGrad" x1="10%" y1="10%" x2="90%" y2="90%">
-                        <stop offset="0%" stopColor="#eedecf" />
-                        <stop offset="50%" stopColor="#e3cca9" />
-                        <stop offset="100%" stopColor="#d5bc96" />
+                        <stop offset="0%" stopColor="#f5ebd8" />
+                        <stop offset="50%" stopColor="#e6d2b5" />
+                        <stop offset="100%" stopColor="#d4ba94" />
                     </linearGradient>
 
                     <radialGradient id="mexicoAuraGlow" cx="50%" cy="50%" r="50%">
-                        <stop offset="0%" stopColor="rgba(215, 85, 50, 0.78)" />
-                        <stop offset="45%" stopColor="rgba(215, 85, 50, 0.35)" />
-                        <stop offset="80%" stopColor="rgba(215, 85, 50, 0.08)" />
-                        <stop offset="100%" stopColor="rgba(215, 85, 50, 0)" />
+                        <stop offset="0%" stopColor="rgba(184, 93, 56, 0.85)" />
+                        <stop offset="45%" stopColor="rgba(184, 93, 56, 0.4)" />
+                        <stop offset="80%" stopColor="rgba(184, 93, 56, 0.1)" />
+                        <stop offset="100%" stopColor="rgba(184, 93, 56, 0)" />
                     </radialGradient>
 
                     <filter id="mexicoPinShadow" x="-50%" y="-50%" width="200%" height="200%">
@@ -137,7 +111,7 @@ export default function MexicoMicroMap({ activeHotel, hotels = [], onSelectHotel
                                     }
                                 }}
                             >
-                                <title>{pto.nombre} · {pto.clima}</title>
+                                <title>{pto.hotelNombre || pto.nombre} · {pto.nombre}</title>
 
                                 <circle cx="0" cy="0" r="40" fill="transparent" />
 
@@ -170,7 +144,7 @@ export default function MexicoMicroMap({ activeHotel, hotels = [], onSelectHotel
                                     cy="0"
                                     r={esActivo ? 15 : 10.5}
                                     fill="#ffffff"
-                                    stroke={esActivo ? '#c4553a' : '#735034'}
+                                    stroke={esActivo ? '#b85d38' : '#16324f'}
                                     strokeWidth={esActivo ? 3.8 : 2.4}
                                     filter="url(#mexicoPinShadow)"
                                 />
@@ -180,7 +154,7 @@ export default function MexicoMicroMap({ activeHotel, hotels = [], onSelectHotel
                                         cx="0"
                                         cy="0"
                                         r="5"
-                                        fill="#c4553a"
+                                        fill="#b85d38"
                                         pointerEvents="none"
                                     />
                                 )}

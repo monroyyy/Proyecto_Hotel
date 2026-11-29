@@ -186,6 +186,23 @@ public class HotelChatServiceImpl implements HotelChatService {
         return null;
     }
 
+    /**
+     * Cuenta cuántas propiedades distintas de la cadena aparecen mencionadas en un texto normalizado.
+     * Evita confundir una tabla multi-hotel ("Toda la cadena") con una selección de un solo hotel.
+     */
+    private int contarHotelesEnTexto(String norm) {
+        if (norm == null) return 0;
+        int count = 0;
+        if (norm.contains("ejecutivo") || norm.contains("ciudad de mexico") || norm.contains("cdmx")) count++;
+        if (norm.contains("uaem") || norm.contains("atlacomulco")) count++;
+        if (norm.contains("arcos") || norm.contains("guadalajara")) count++;
+        if (norm.contains("costa azul") || norm.contains("acapulco")) count++;
+        // Para Hotel Paraíso (Cancún) evitar doble conteo por "hotel paraiso ejecutivo"
+        String sinEjecutivo = norm.replace("hotel paraiso ejecutivo", "").replace("paraiso ejecutivo", "");
+        if (sinEjecutivo.contains("cancun") || sinEjecutivo.contains("paraiso")) count++;
+        return count;
+    }
+
     private String resolverHotelEnContexto(String prompt, String convId) {
         String norm = normalizarTexto(prompt);
         if (norm.contains("todos los hoteles") || norm.contains("toda la cadena") || norm.contains("ambos")) return null;
@@ -201,11 +218,16 @@ public class HotelChatServiceImpl implements HotelChatService {
                 String d = detectarHotelEnTexto(t);
                 if (d != null) return d;
             }
-            // Respaldo en hilos largos: si el mensaje inicial del usuario salió de la ventana, revisar respuestas recientes del asistente
+            // Respaldo en hilos largos: solo inferir desde el asistente si habló de UN único hotel (nunca de tablas multi-hotel)
             for (int i = hist.size() - 1; i >= 0; i--) {
                 Message m = hist.get(i);
                 if (m.getMessageType() != MessageType.ASSISTANT) continue;
-                String d = detectarHotelEnTexto(normalizarTexto(m.getText()));
+                String t = normalizarTexto(m.getText());
+                if (t.contains("toda la cadena") || t.contains("todos los hoteles")
+                        || t.contains("hoteles de la cadena") || contarHotelesEnTexto(t) > 1) {
+                    return null;
+                }
+                String d = detectarHotelEnTexto(t);
                 if (d != null) return d;
             }
         } catch (Exception e) {
@@ -917,20 +939,41 @@ public class HotelChatServiceImpl implements HotelChatService {
         }
 
         // 1. POLÍTICAS OFICIALES DE LA CADENA
-        if (norm.contains("cancelacion") || norm.contains("reembolso") || (norm.contains("cancelar") && (norm.contains("horas") || norm.contains("anticipo") || norm.contains("porcentaje")))) {
-            if (norm.contains("50 horas")) {
-                return "Para una cancelación solicitada con **50 horas de anticipación** (ubicada en el tramo de **48 a 72 horas** antes del Check-in), aplica un reembolso de **únicamente el 50% del anticipo** pagado (reteniéndose el otro 50% por concepto de penalización comercial).\n\n" +
-                       "**Requisitos obligatorios para tramitar el reembolso:**\n" +
-                       "- Nombre completo del titular de la cuenta bancaria.\n" +
-                       "- Institución bancaria.\n" +
-                       "- Cuenta **CLABE interbancaria** a 18 dígitos.\n" +
-                       "- Autorización de la Gerencia General (Don Roberto).";
+        if (norm.contains("cancelacion") || norm.contains("reembols")
+                || ((norm.contains("cancelar") || norm.contains("cancelo"))
+                    && (norm.contains("hora") || norm.contains("dia") || norm.contains("anticipo")
+                        || norm.contains("porcentaje") || norm.contains("devuelv") || norm.contains("cobran")))) {
+            // Calcular tramo exacto si el huésped indica horas o días de anticipación
+            Integer horasAnticipacion = null;
+            String etiquetaTiempo = null;
+            Matcher mHoras = Pattern.compile("\\b(\\d{1,3})\\s*horas?\\b").matcher(norm);
+            Matcher mDias = Pattern.compile("\\b(\\d{1,2})\\s*dias?\\b").matcher(norm);
+            if (mHoras.find()) {
+                horasAnticipacion = Integer.parseInt(mHoras.group(1));
+                etiquetaTiempo = horasAnticipacion + " horas";
+            } else if (mDias.find()) {
+                int dias = Integer.parseInt(mDias.group(1));
+                horasAnticipacion = dias * 24;
+                etiquetaTiempo = dias + (dias == 1 ? " día (" : " días (") + horasAnticipacion + " horas)";
             }
-            return "### Política Oficial de Cancelación y Reembolsos\n\n" +
+
+            String calculoDirecto = "";
+            if (horasAnticipacion != null) {
+                if (horasAnticipacion > 72) {
+                    calculoDirecto = "Para una cancelación con **" + etiquetaTiempo + " de anticipación** (más de 72 horas antes del Check-in), aplica un **100% de reembolso** del anticipo pagado (0% de penalización).\n\n";
+                } else if (horasAnticipacion >= 48) {
+                    calculoDirecto = "Para una cancelación con **" + etiquetaTiempo + " de anticipación** (tramo de 48 a 72 horas antes del Check-in), aplica un **50% de reembolso** del anticipo pagado (50% de penalización).\n\n";
+                } else {
+                    calculoDirecto = "Para una cancelación con **" + etiquetaTiempo + " de anticipación** (menos de 48 horas antes del Check-in), aplica **0% de reembolso** (se retiene el 100% del anticipo).\n\n";
+                }
+            }
+
+            return calculoDirecto +
+                   "### Política Oficial de Cancelación y Reembolsos\n\n" +
                    "| Anticipación al Check-in (15:00 hrs) | Reembolso del Anticipo | Penalización Retenida |\n" +
                    "| :--- | :---: | :---: |\n" +
-                   "| **Más de 72 horas** (4 días o más) | **100%** | 0% |\n" +
-                   "| **Entre 48 y 72 horas** (ej. 50 h, 60 h) | **50%** | 50% |\n" +
+                   "| **Más de 72 horas** (más de 3 días) | **100%** | 0% |\n" +
+                   "| **Entre 48 y 72 horas** (2 a 3 días) | **50%** | 50% |\n" +
                    "| **Menos de 48 horas** (o mismo día) | **0%** | 100% |\n\n" +
                    "**Requisitos para reembolso:** Nombre del titular, banco, cuenta **CLABE interbancaria** (18 dígitos) y autorización de Gerencia General.";
         }
@@ -1343,6 +1386,19 @@ public class HotelChatServiceImpl implements HotelChatService {
             }
 
             Map<String, Object> habMencionadaAhora = habitacionMencionada(prompt, roomsCtx);
+            // Si el usuario pidió explícitamente un número de habitación que no existe en ese hotel, informarlo con el catálogo real
+            if (habMencionadaAhora == null) {
+                Matcher mNumExplicito = Pattern.compile("(?:habitacion|cuarto|suite|#)\\s*#?(\\d{1,4})\\b").matcher(norm);
+                if (mNumExplicito.find()) {
+                    String numPedido = mNumExplicito.group(1);
+                    boolean existeEnHotel = todasHotelDb.stream()
+                            .anyMatch(hDb -> numPedido.equalsIgnoreCase(normalizarTexto(hDb.getNumero())));
+                    if (!existeEnHotel) {
+                        return tablaHabitacionesHotel(ctxHotelRes, esAdmin,
+                                "La **Habitación #" + numPedido + "** no existe en **" + ctxHotelRes + "**. Estas son las habitaciones disponibles en esa propiedad:");
+                    }
+                }
+            }
             Map<String, Object> habActiva = habitacionEnContexto(prompt, scopedConvId, roomsCtx);
             RangoFechasExtraido fechasExtAhora = extraerFechasConDetalle(norm);
 
@@ -1790,6 +1846,50 @@ public class HotelChatServiceImpl implements HotelChatService {
                         "**" + ctxHotel + "** cuenta con " + todas.size() + (todas.size() == 1 ? " habitación registrada:" : " habitaciones registradas:"), todas);
             }
         }
+        // Si el usuario consulta una categoría específica sin haber elegido un hotel (ej. "quiero ver la de estudiante")
+        if (ctxHotel == null && sinFechas && !norm.contains("mantenimiento") && !norm.contains("ocupada")
+                && !norm.contains("cancel") && !norm.contains("politic") && !norm.contains("folio")
+                && !norm.contains("tipos de") && !norm.contains("categoria")) {
+            String[] clavesCadena = {"estudiante", "villa", "master", "suite", "matrimonial", "familiar", "individual", "doble"};
+            String claveCadena = null;
+            for (String c : clavesCadena) {
+                if (norm.contains(c)) {
+                    claveCadena = c;
+                    break;
+                }
+            }
+            if (claveCadena != null) {
+                final String k = claveCadena;
+                habitacionSearchTool.resetCallTracker();
+                List<Map<String, Object>> todasCadena = habitacionSearchTool.findHabitacionesPorHotel(null);
+                habitacionSearchTool.resetCallTracker();
+                List<Map<String, Object>> coincidenCadena = todasCadena.stream()
+                        .filter(r -> r.get("numero") != null
+                                && normalizarTexto(String.valueOf(r.get("tipo"))).contains(k))
+                        .toList();
+                if (!coincidenCadena.isEmpty()) {
+                    StringBuilder sb = new StringBuilder();
+                    sb.append("### Habitaciones de categoría *").append(claveCadena.substring(0, 1).toUpperCase())
+                      .append(claveCadena.substring(1)).append("* — Toda la cadena\n\n");
+                    sb.append(esAdmin
+                            ? "| Propiedad | Habitación | Piso | Categoría | Estado |\n| :--- | :---: | :---: | :--- | :---: |\n"
+                            : "| Propiedad | Habitación | Piso | Categoría | Tarifa / Noche | Estado |\n| :--- | :---: | :---: | :--- | ---: | :---: |\n");
+                    for (Map<String, Object> r : coincidenCadena) {
+                        sb.append("| **").append(r.get("hotel")).append("** | #").append(r.get("numero"))
+                          .append(" | ").append(r.get("piso") != null ? r.get("piso") : "—")
+                          .append(" | ").append(r.get("tipo")).append(" | ");
+                        if (!esAdmin) {
+                            double p = r.get("precioBase") instanceof Number ? ((Number) r.get("precioBase")).doubleValue() : 0;
+                            sb.append(fmtMoneda(p)).append(" | ");
+                        }
+                        sb.append(r.get("estado") != null ? r.get("estado") : "Disponible").append(" |\n");
+                    }
+                    sb.append("\n¿De cuál propiedad y fechas desea cotizar o apartar esta habitación?");
+                    return sb.toString();
+                }
+            }
+        }
+
         boolean temaOtro = norm.contains("mantenimiento") || norm.contains("ocupada") || norm.contains("planta baja")
                 || norm.contains("4 personas") || norm.contains("mas cara") || norm.contains("categoria")
                 || norm.contains("tipos de") || norm.contains("cotiz") || norm.contains("reserv")
@@ -1822,7 +1922,9 @@ public class HotelChatServiceImpl implements HotelChatService {
             boolean eligeHotel = hotelPrompt != null && (soloNombre || norm.contains("hospedar") || norm.contains("alojar")
                     || norm.contains("quedar") || norm.contains("busco") || norm.startsWith("en ")
                     || norm.contains("quiero ir") || norm.contains("hotel en") || norm.contains("habitaciones en")
-                    || norm.contains("habitaciones del") || norm.contains("habitaciones de "));
+                    || norm.contains("habitaciones del") || norm.contains("habitaciones de ")
+                    || norm.contains("muestrame") || norm.contains("muestra") || norm.contains("las de ")
+                    || norm.contains("ver las") || norm.contains("opciones en") || norm.contains("opciones de"));
             if (eligeHotel) {
                 return tablaHabitacionesHotel(hotelPrompt, esAdmin,
                         "Con gusto. Estas son las habitaciones de **" + hotelPrompt + "**:");
@@ -2232,8 +2334,10 @@ public class HotelChatServiceImpl implements HotelChatService {
     public String chat(String prompt, String model, String conversationId) {
         CustomUserDetails currentUser = obtenerUsuarioActual();
         String scopedConvId = aislarConversationIdPorUsuario(currentUser, conversationId);
+        // Resolver el modelo efectivo usando el valor por defecto del entorno cuando el cliente no envía modelo
+        String resolvedModel = clientResolver.resolveModelName(model);
         log.info("Hotel Chat request - modelo: {}, usuario: {}, rol: {}, conversationId: {}",
-                model,
+                resolvedModel,
                 currentUser != null ? currentUser.getEmail() : "anon",
                 currentUser != null ? currentUser.getRol() : "NONE",
                 scopedConvId);
@@ -2258,7 +2362,7 @@ public class HotelChatServiceImpl implements HotelChatService {
 
             // 2. Consulta abierta al LLM (contexto en system; memoria queda limpia)
             String sysCtx = construirContextoSistema(currentUser, resolverHotelEnContexto(prompt, scopedConvId));
-            var chatResponse = clientResolver.resolve(model)
+            var chatResponse = clientResolver.resolve(resolvedModel)
                     .prompt()
                     .system(sysCtx)
                     .user(prompt)
@@ -2269,13 +2373,13 @@ public class HotelChatServiceImpl implements HotelChatService {
                     ? chatResponse.getResult().getOutput().getText()
                     : null;
             if (content == null || content.isBlank()) {
-                log.warn("El modelo AI ({}) devolvió contenido vacío. ChatResponse: {}", model, chatResponse);
+                log.warn("El modelo AI ({}) devolvió contenido vacío. ChatResponse: {}", resolvedModel, chatResponse);
                 return "El asistente virtual no pudo completar la respuesta en este momento. Por favor, intente de nuevo en unos instantes.";
             }
             return cleanRedundantButtons(prompt, limpiarMetaTextoIA(content));
         } catch (Exception e) {
-            log.error("Error al comunicarse con el modelo AI ({}): {}", model, e.getMessage(), e);
-            return obtenerMensajeErrorAmigable(model, e);
+            log.error("Error al comunicarse con el modelo AI ({}): {}", resolvedModel, e.getMessage(), e);
+            return obtenerMensajeErrorAmigable(resolvedModel, e);
         } finally {
             habitacionSearchTool.resetCallTracker();
             HabitacionSearchTool.CURRENT_USER_PROMPT.remove();
@@ -2292,8 +2396,10 @@ public class HotelChatServiceImpl implements HotelChatService {
     public Flux<String> chatStream(String prompt, String model, String conversationId) {
         CustomUserDetails currentUser = obtenerUsuarioActual();
         String scopedConvId = aislarConversationIdPorUsuario(currentUser, conversationId);
+        // Resolver el modelo efectivo usando el valor por defecto del entorno cuando el cliente no envía modelo
+        String resolvedModel = clientResolver.resolveModelName(model);
         log.info("Hotel Stream request - modelo: {}, usuario: {}, rol: {}, conversationId: {}",
-                model,
+                resolvedModel,
                 currentUser != null ? currentUser.getEmail() : "anon",
                 currentUser != null ? currentUser.getRol() : "NONE",
                 scopedConvId);
@@ -2312,7 +2418,7 @@ public class HotelChatServiceImpl implements HotelChatService {
         } catch (Exception e) {
             HabitacionSearchTool.CURRENT_USER_PROMPT.remove();
             HabitacionSearchTool.CURRENT_AUTH_USER.remove();
-            return Flux.just(obtenerMensajeErrorAmigable(model, e));
+            return Flux.just(obtenerMensajeErrorAmigable(resolvedModel, e));
         }
         if (respuestaDirecta != null) {
             HabitacionSearchTool.CURRENT_USER_PROMPT.remove();
@@ -2323,7 +2429,7 @@ public class HotelChatServiceImpl implements HotelChatService {
 
         try {
             String sysCtx = construirContextoSistema(currentUser, resolverHotelEnContexto(prompt, scopedConvId));
-            return clientResolver.resolve(model)
+            return clientResolver.resolve(resolvedModel)
                     .prompt()
                     .system(sysCtx)
                     .user(prompt)
@@ -2335,19 +2441,20 @@ public class HotelChatServiceImpl implements HotelChatService {
                         HabitacionSearchTool.CURRENT_AUTH_USER.remove();
                     })
                     .onErrorResume(e -> {
-                        log.error("Error en streaming con el modelo AI ({}): {}", model, e.getMessage());
-                        return Flux.just(obtenerMensajeErrorAmigable(model, e));
+                        log.error("Error en streaming con el modelo AI ({}): {}", resolvedModel, e.getMessage());
+                        return Flux.just(obtenerMensajeErrorAmigable(resolvedModel, e));
                     });
         } catch (Exception e) {
             HabitacionSearchTool.CURRENT_USER_PROMPT.remove();
             HabitacionSearchTool.CURRENT_AUTH_USER.remove();
-            log.error("Error inicial al iniciar stream con el modelo AI ({}): {}", model, e.getMessage(), e);
-            return Flux.just(obtenerMensajeErrorAmigable(model, e));
+            log.error("Error inicial al iniciar stream con el modelo AI ({}): {}", resolvedModel, e.getMessage(), e);
+            return Flux.just(obtenerMensajeErrorAmigable(resolvedModel, e));
         }
     }
 
     private String obtenerMensajeErrorAmigable(String model, Throwable ex) {
-        boolean isOllama = "ollama".equalsIgnoreCase(model);
+        String resolvedModel = clientResolver.resolveModelName(model);
+        boolean isOllama = !"gemini".equalsIgnoreCase(resolvedModel);
         StringBuilder fullMsg = new StringBuilder();
         Throwable curr = ex;
         while (curr != null) {

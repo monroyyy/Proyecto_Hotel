@@ -355,15 +355,6 @@ export default function InformesPage() {
             {/* CABECERA EDITORIAL */}
             <header className="inf-header inf-anim-up">
                 <div>
-                    <div className="inf-eyebrow">
-                        <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true">
-                            <circle cx="4" cy="4" r="4" fill="#2d5a43" />
-                        </svg>
-                        <span>Auditoría Contable</span>
-                        <span className="inf-eyebrow-meta">
-                            &middot; {user?.nombre || 'Don Roberto'}
-                        </span>
-                    </div>
                     <h1 className="inf-title">Informes y Auditoría</h1>
                 </div>
 

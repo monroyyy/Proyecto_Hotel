@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { 
-    MessageSquare, X, Send, Bot, User, Sparkles, Square, RotateCcw,
+    MessageSquare, X, Send, Hotel, Sparkles, Square, RotateCcw,
     Maximize2, Minimize2, Plus, Trash2, MessageCircle, PanelLeftClose, PanelLeftOpen,
     BarChart3, TrendingUp, Table2
 } from 'lucide-react';
@@ -8,6 +8,7 @@ import { marked } from 'marked';
 import ConfirmDialog from './ConfirmDialog';
 import { useAuth } from '../context/AuthContext';
 import { API_BASE_URL, getStoredToken, clearAuthSession } from '../api/hotelApi';
+import { obtenerModeloIaPorDefecto } from '../utils/aiModel';
 import './ChatWidget.css';
 
 // Configurar marked para saltos de línea automáticos y tablas
@@ -419,60 +420,33 @@ function OceanWaveAnimation({ label = 'Consultando información', isFadingOut = 
     );
 }
 
-const CHIPS_HUESPED = [
-    { label: 'Hoteles de la cadena', q: '¿Cuáles son los hoteles activos de la cadena y en qué ciudades están?' },
-    { label: 'Disponibles hoy', q: '¿Qué habitaciones están disponibles actualmente?' },
-    { label: 'Tipos y precios', q: '¿Qué tipos de habitaciones existen y cuánto cuestan?' },
-    { label: 'Reservar habitación', q: 'Quiero hacer una reservación' },
-    { label: 'Mis reservaciones', q: 'Muéstrame mis reservaciones registradas' },
-    { label: 'Libres en planta baja', q: '¿Qué habitaciones están disponibles en planta baja para un adulto mayor?' },
-    { label: 'Para 4 personas', q: '¿Qué habitaciones o tipos tienen para 4 personas?' },
-    { label: 'Habitación más exclusiva', q: '¿Cuál es la habitación más cara de la cadena?' },
-    { label: 'Vigencia pre-reserva', q: '¿Cuánto tiempo dura una pre-reserva y cuándo se cancela si no pagan?' },
-    { label: 'Cancelación y reembolso', q: '¿Cuál es la política de cancelación y porcentaje de reembolso según los días?' }
+// Accesos rápidos editoriales (cuadrícula 2×2 en la pantalla de bienvenida)
+const WELCOME_CARDS_HUESPED = [
+    { title: 'Hoteles y destinos', desc: '5 propiedades en México', q: '¿Cuáles son los hoteles activos de la cadena y en qué ciudades están?' },
+    { title: 'Disponibles hoy', desc: 'Suites libres al momento', q: '¿Qué habitaciones están disponibles actualmente?' },
+    { title: 'Reservar suite', desc: 'Apartado sin costo 24 h', q: 'Quiero hacer una reservación' },
+    { title: 'Mis reservaciones', desc: 'Folios y fechas activas', q: 'Muéstrame mis reservaciones registradas' }
 ];
 
-const CHIPS_RECEPCIONISTA = [
-    { label: 'Disponibles hoy', q: '¿Qué habitaciones están disponibles actualmente?' },
-    { label: 'Reservar habitación', q: 'Quiero hacer una reservación' },
-    { label: 'Habitaciones en pre-reserva', q: 'Dame las habitaciones en pre reserva' },
-    { label: 'Consultar reservación', q: 'Consultar reservación' },
-    { label: 'Resumen operativo de hoy', q: 'Dame el resumen operativo completo del hotel' },
-    { label: 'Libres en planta baja', q: '¿Qué habitaciones están disponibles en planta baja para un adulto mayor?' },
-    { label: 'Mantenimiento', q: 'Dame las habitaciones en mantenimiento' },
-    { label: 'Tipos y precios', q: '¿Qué tipos de habitaciones existen y cuánto cuestan?' },
-    { label: 'Cancelación y reembolso', q: '¿Cuál es la política de cancelación y porcentaje de reembolso según los días?' },
-    { label: 'No-Show a las 10 PM', q: '¿Cómo se maneja el No-Show a las 8 PM y a las 10 PM?' },
-    { label: 'Sobreventa (Overbooking)', q: '¿Cuál es el protocolo del hotel en caso de sobreventa o overbooking?' }
+const WELCOME_CARDS_RECEPCIONISTA = [
+    { title: 'Disponibles hoy', desc: 'Cuartos libres al momento', q: '¿Qué habitaciones están disponibles actualmente?' },
+    { title: 'Reservar habitación', desc: 'Nueva reservación en mostrador', q: 'Quiero hacer una reservación' },
+    { title: 'Pre-reservas', desc: 'Pendientes de anticipo', q: 'Dame las habitaciones en pre reserva' },
+    { title: 'Resumen de turno', desc: 'Estado operativo de hoy', q: 'Dame el resumen operativo completo del hotel' }
 ];
 
-const CHIPS_GERENTE = [
-    { label: 'Gráfica ingresos 2026', q: 'Dame el resumen financiero y métricas clave del año 2026' },
-    { label: 'Gráfica 2021 vs 2025', q: 'Compara el desempeño histórico de ingresos entre 2021 y 2025' },
-    { label: 'Gráfica mensual 2025', q: '¿Cuál fue el comportamiento mensual de ingresos en 2025?' },
-    { label: 'Gráfica por hotel', q: 'Muéstrame la gráfica de ingresos por hotel en 2026' },
-    { label: 'Gráfica por categoría', q: 'Muéstrame la gráfica de ingresos por categoría de habitación en 2026' },
-    { label: 'Gráfica métodos de pago', q: 'Muéstrame la gráfica de métodos de pago en 2026' },
-    { label: 'Usuarios registrados', q: 'Muéstrame los usuarios registrados en el sistema' },
-    { label: 'Ingreso potencial', q: '¿Cuánto dinero se ingresaría si se rentan todas las habitaciones?' },
-    { label: 'Resumen operativo de hoy', q: 'Dame el resumen operativo completo del hotel' },
-    { label: 'Habitaciones en pre-reserva', q: 'Dame las habitaciones en pre reserva' },
-    { label: 'Mantenimiento', q: 'Dame las habitaciones en mantenimiento' },
-    { label: 'Total por hotel', q: '¿Cuántas habitaciones hay en cada hotel de la cadena?' }
+const WELCOME_CARDS_GERENTE = [
+    { title: 'Ingresos 2026', desc: 'Métricas y gráfica anual', q: 'Dame el resumen financiero y métricas clave del año 2026' },
+    { title: '2021 vs 2025', desc: 'Comparativa histórica', q: 'Compara el desempeño histórico de ingresos entre 2021 y 2025' },
+    { title: 'Ingresos por hotel', desc: 'Desglose por propiedad', q: 'Muéstrame la gráfica de ingresos por hotel en 2026' },
+    { title: 'Resumen operativo', desc: 'Estado actual de la cadena', q: 'Dame el resumen operativo completo del hotel' }
 ];
 
-const CHIPS_ADMIN = [
-    { label: 'Hoteles activos', q: '¿Cuáles son los hoteles activos de la cadena?' },
-    { label: 'Reservar habitación', q: 'Quiero hacer una reservación' },
-    { label: 'Habitaciones en pre-reserva', q: 'Dame las habitaciones en pre reserva' },
-    { label: 'Consultar reservación', q: 'Consultar reservación' },
-    { label: 'Resumen operativo de hoy', q: 'Dame el resumen operativo completo del hotel' },
-    { label: 'Disponibles hoy', q: '¿Qué habitaciones están disponibles actualmente?' },
-    { label: 'Libres en planta baja', q: '¿Qué habitaciones están disponibles en planta baja para un adulto mayor?' },
-    { label: 'Mantenimiento', q: 'Dame las habitaciones en mantenimiento' },
-    { label: 'Total por hotel', q: '¿Cuántas habitaciones hay en cada hotel de la cadena?' },
-    { label: 'Categorías de habitación', q: '¿Qué tipos de habitaciones existen y cuánto cuestan?' },
-    { label: 'Cancelación y reembolso', q: '¿Cuál es la política de cancelación y porcentaje de reembolso según los días?' }
+const WELCOME_CARDS_ADMIN = [
+    { title: 'Hoteles activos', desc: 'Propiedades de la cadena', q: '¿Cuáles son los hoteles activos de la cadena?' },
+    { title: 'Resumen operativo', desc: 'Estado general de hoy', q: 'Dame el resumen operativo completo del hotel' },
+    { title: 'Mantenimiento', desc: 'Cuartos en revisión', q: 'Dame las habitaciones en mantenimiento' },
+    { title: 'Total por hotel', desc: 'Inventario por propiedad', q: '¿Cuántas habitaciones hay en cada hotel de la cadena?' }
 ];
 
 function esSaludoSimple(texto) {
@@ -659,6 +633,8 @@ export default function ChatWidget() {
     const [isClosing, setIsClosing] = useState(false);
     const [isFullscreen, setIsFullscreen] = useState(false);
     const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+    const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+    const closeTimeoutRef = useRef(null);
 
     const [conversations, setConversations] = useState(() => {
         try {
@@ -675,30 +651,31 @@ export default function ChatWidget() {
         return [];
     });
 
-    const [activeId, setActiveId] = useState(() => {
-        try {
-            const savedId = localStorage.getItem(STORAGE_ACTIVE_ID_KEY);
-            if (savedId) return savedId;
-        } catch (e) {}
-        return (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : `rec-${Date.now()}`;
-    });
+    // Generar un ID fresco para iniciar siempre en una conversación nueva al iniciar sesión
+    const crearNuevoIdConversacion = () => (
+        (typeof crypto !== 'undefined' && crypto.randomUUID)
+            ? crypto.randomUUID()
+            : `rec-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+    );
+
+    const [activeId, setActiveId] = useState(() => crearNuevoIdConversacion());
 
     const [pendingMessages, setPendingMessages] = useState([]);
 
-    // Recargar historial al cambiar de usuario en sesión
+    // Recargar historial al cambiar de usuario e iniciar siempre en una conversación nueva
     useEffect(() => {
         try {
             const saved = localStorage.getItem(STORAGE_SESSIONS_KEY);
             const parsed = saved ? JSON.parse(saved) : [];
             setConversations(Array.isArray(parsed) ? normalizarConversacionesGuardadas(parsed) : []);
-            const savedId = localStorage.getItem(STORAGE_ACTIVE_ID_KEY);
-            setActiveId(savedId || ((typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : `rec-${Date.now()}`));
+            setActiveId(crearNuevoIdConversacion());
             setPendingMessages([]);
         } catch {
             setConversations([]);
+            setActiveId(crearNuevoIdConversacion());
             setPendingMessages([]);
         }
-    }, [STORAGE_SESSIONS_KEY, STORAGE_ACTIVE_ID_KEY]);
+    }, [STORAGE_SESSIONS_KEY]);
 
     const currentConv = useMemo(() => {
         return conversations.find(c => c.id === activeId) || null;
@@ -714,17 +691,12 @@ export default function ChatWidget() {
         }
     }, [conversations, STORAGE_SESSIONS_KEY]);
 
-    useEffect(() => {
-        try {
-            localStorage.setItem(STORAGE_ACTIVE_ID_KEY, activeId);
-        } catch (e) {}
-    }, [activeId, STORAGE_ACTIVE_ID_KEY]);
-
     const [input, setInput] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const [streamingMsgIndex, setStreamingMsgIndex] = useState(null);
     const [fadingWaveIndex, setFadingWaveIndex] = useState(null);
-    const [model, setModel] = useState('ollama');
+    // Motor de IA inicial: Gemini en producción/remoto (o VITE_DEFAULT_AI_MODEL), Ollama en local
+    const [model, setModel] = useState(() => obtenerModeloIaPorDefecto());
     const messagesContainerRef = useRef(null);
     const messagesEndRef = useRef(null);
     const abortControllerRef = useRef(null);
@@ -742,6 +714,17 @@ export default function ChatWidget() {
     useEffect(() => {
         if (isOpen) scrollToBottom();
     }, [messages, isOpen, isFullscreen, streamingMsgIndex]);
+
+    // Bloquear scroll del documento cuando el asistente está en pantalla completa o abierto en móvil
+    useEffect(() => {
+        const esMovil = typeof window !== 'undefined' && window.matchMedia('(max-width: 768px)').matches;
+        if (!isOpen || (!isFullscreen && !esMovil)) return;
+        const prevOverflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        return () => {
+            document.body.style.overflow = prevOverflow;
+        };
+    }, [isOpen, isFullscreen]);
 
     const updateActiveMessages = (updater) => {
         setConversations(prev => {
@@ -891,13 +874,18 @@ export default function ChatWidget() {
         setActiveId(freshId);
         setPendingMessages([]);
         setInput('');
+        setIsMobileSidebarOpen(false);
     };
 
     const handleSelectConversation = (id) => {
-        if (id === activeId) return;
+        if (id === activeId) {
+            setIsMobileSidebarOpen(false);
+            return;
+        }
         if (isResponding) handleCancelQuery();
         setActiveId(id);
         setInput('');
+        setIsMobileSidebarOpen(false);
     };
 
     const [convToDelete, setConvToDelete] = useState(null);
@@ -1033,7 +1021,7 @@ export default function ChatWidget() {
             let friendlyError = 'El asistente virtual no pudo responder tu consulta. Intenta de nuevo en 1 minuto.';
 
             if (error.name === 'TypeError' || error.message?.includes('Failed to fetch') || error.message?.includes('NetworkError')) {
-                friendlyError = 'No se pudo establecer conexión con el servidor del hotel (backend apagado o sin red). Por favor, intenta de nuevo en 1 minuto.';
+                friendlyError = 'No pudimos conectar con el servicio en este momento. Verifica tu conexión o intenta nuevamente en unos segundos.';
             } else if (error.message) {
                 friendlyError = error.message;
             }
@@ -1053,15 +1041,49 @@ export default function ChatWidget() {
         }
     };
 
+    // Limpiar temporizador de cierre al desmontar
+    useEffect(() => {
+        return () => {
+            if (closeTimeoutRef.current) clearTimeout(closeTimeoutRef.current);
+        };
+    }, []);
+
+    // Permitir cerrar el asistente con la tecla Escape
+    useEffect(() => {
+        if (!isOpen) return;
+        const onKeyDown = (ev) => {
+            if (ev.key === 'Escape' && !convToDelete) {
+                handleCloseChat();
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [isOpen, convToDelete]);
+
     const handleCloseChat = () => {
+        if (!isOpen || isClosing) return;
+        if (closeTimeoutRef.current) clearTimeout(closeTimeoutRef.current);
         setIsClosing(true);
-        setTimeout(() => {
+        closeTimeoutRef.current = setTimeout(() => {
             setIsOpen(false);
             setIsClosing(false);
-        }, 220);
+            setIsFullscreen(false);
+            setIsMobileSidebarOpen(false);
+            closeTimeoutRef.current = null;
+        }, 200);
     };
 
     const handleToggleChat = () => {
+        // Si el usuario vuelve a abrir en medio del cierre, cancelar el desmontaje al instante
+        if (isClosing) {
+            if (closeTimeoutRef.current) {
+                clearTimeout(closeTimeoutRef.current);
+                closeTimeoutRef.current = null;
+            }
+            setIsClosing(false);
+            setIsOpen(true);
+            return;
+        }
         if (isOpen) {
             handleCloseChat();
         } else {
@@ -1069,13 +1091,13 @@ export default function ChatWidget() {
         }
     };
 
-    const suggestionChips = isAdmin
-        ? CHIPS_ADMIN
+    const welcomeCards = isAdmin
+        ? WELCOME_CARDS_ADMIN
         : isGerente
-            ? CHIPS_GERENTE
+            ? WELCOME_CARDS_GERENTE
             : isRecepcionista
-                ? CHIPS_RECEPCIONISTA
-                : CHIPS_HUESPED;
+                ? WELCOME_CARDS_RECEPCIONISTA
+                : WELCOME_CARDS_HUESPED;
 
     const statusRolTexto = isAdmin
         ? 'En línea · Administración'
@@ -1083,26 +1105,36 @@ export default function ChatWidget() {
             ? 'En línea · Gerencia General'
             : isRecepcionista
                 ? 'En línea · Recepción'
-                : 'En línea · Atención 24/7';
+                : 'En línea · Hotel Paraíso';
 
     return (
-        <div className={`chat-widget-container ${isFullscreen && isOpen ? 'fullscreen-active' : ''} ${isStaff ? 'is-admin-chat' : ''}`}>
+        <div className={`chat-widget-container ${isFullscreen && isOpen ? 'fullscreen-active' : ''} ${isFullscreen && isClosing ? 'fullscreen-closing' : ''} ${isStaff ? 'is-admin-chat' : ''}`}>
             {isOpen && (
                 <div className={`chat-window ${isFullscreen ? 'chat-window-fullscreen' : ''} ${isClosing ? 'chat-window-exit' : 'chat-window-enter'}`}>
                     <div className="chat-header">
                         <div className="chat-header-title">
                             {isFullscreen && (
                                 <button 
-                                    className="chat-sidebar-toggle-btn" 
+                                    className="chat-sidebar-toggle-btn chat-desktop-only-btn" 
                                     title={isSidebarOpen ? "Ocultar panel de chats" : "Mostrar panel de chats"}
                                     onClick={() => setIsSidebarOpen(!isSidebarOpen)}
                                 >
                                     {isSidebarOpen ? <PanelLeftClose size={18} /> : <PanelLeftOpen size={18} />}
                                 </button>
                             )}
-                            <div className="chat-avatar"><Bot size={18} /></div>
+                            {/* Botón de historial nativo para móvil */}
+                            <button
+                                type="button"
+                                className="chat-sidebar-toggle-btn chat-mobile-only-btn"
+                                title={isMobileSidebarOpen ? "Ocultar historial" : "Ver historial de chats"}
+                                onClick={() => setIsMobileSidebarOpen((prev) => !prev)}
+                                aria-expanded={isMobileSidebarOpen}
+                            >
+                                {isMobileSidebarOpen ? <PanelLeftClose size={17} /> : <PanelLeftOpen size={17} />}
+                            </button>
+                            <div className="chat-avatar"><Hotel size={17} /></div>
                             <div className="chat-header-meta">
-                                <h4 className="chat-name">Concierge Virtual</h4>
+                                <h4 className="chat-name">Asistente de Recepción</h4>
                                 <span className="chat-status">
                                     <span className="status-dot"></span>
                                     {statusRolTexto}
@@ -1124,13 +1156,16 @@ export default function ChatWidget() {
                                 </div>
                             )}
                             
-                            <button
-                                className="chat-action-icon-btn"
-                                title="Nueva conversación (+)"
-                                onClick={handleNewConversation}
-                            >
-                                <Plus size={16} />
-                            </button>
+                            {/* Ocultar el botón + de cabecera cuando el sidebar expandido ya muestra "Nueva conversación" */}
+                            {(!isFullscreen || !isSidebarOpen) && (
+                                <button
+                                    className="chat-action-icon-btn"
+                                    title="Nueva conversación (+)"
+                                    onClick={handleNewConversation}
+                                >
+                                    <Plus size={16} />
+                                </button>
+                            )}
 
                             <button
                                 className="chat-action-icon-btn chat-fullscreen-btn"
@@ -1147,8 +1182,16 @@ export default function ChatWidget() {
                     </div>
 
                     <div className="chat-body-layout">
-                        {isFullscreen && isSidebarOpen && (
-                            <aside className="chat-sidebar">
+                        {((isFullscreen && isSidebarOpen) || isMobileSidebarOpen) && (
+                            <>
+                                {isMobileSidebarOpen && (
+                                    <div
+                                        className="chat-mobile-sidebar-backdrop"
+                                        onClick={() => setIsMobileSidebarOpen(false)}
+                                        aria-hidden="true"
+                                    />
+                                )}
+                                <aside className={`chat-sidebar ${isMobileSidebarOpen ? 'is-mobile-drawer' : ''}`}>
                                 <div className="chat-sidebar-header">
                                     <button 
                                         className="chat-new-chat-btn"
@@ -1201,6 +1244,7 @@ export default function ChatWidget() {
                                     </span>
                                 </div>
                             </aside>
+                            </>
                         )}
 
                         <div className="chat-main-area">
@@ -1209,19 +1253,19 @@ export default function ChatWidget() {
                                     <div className="chat-welcome-container">
                                         <div className="chat-welcome-hero">
                                             <div className="chat-welcome-avatar">
-                                                <Bot size={32} />
+                                                <Hotel size={22} />
                                             </div>
                                             <h2 className="chat-welcome-title">
-                                                ¡Hola, {user?.nombre || 'Bienvenido'}! ¿En qué puedo ayudarte hoy?
+                                                ¡Hola, {(user?.nombre || 'Bienvenido').replace(/\s*\([^)]*\)/g, '').trim().split(/\s+/)[0] || 'Bienvenido'}!
                                             </h2>
                                             <p className="chat-welcome-subtitle">
                                                 {isGerente ? (
                                                     <>
-                                                        Consulta análisis financiero 2020–2026, ADR, RevPAR, ocupación histórica, balances de caja y estado operativo de toda la cadena.
+                                                        Consulta análisis financiero 2020–2026, ADR, RevPAR, ocupación histórica y estado operativo de toda la cadena.
                                                     </>
                                                 ) : isRecepcionista ? (
                                                     <>
-                                                        Consulta disponibilidad en tiempo real, registra reservaciones, verifica pre-reservas, anticipos y estado de habitaciones en mostrador.
+                                                        Consulta disponibilidad en tiempo real, registra reservaciones, verifica pre-reservas y estado de habitaciones en mostrador.
                                                     </>
                                                 ) : isAdmin ? (
                                                     <>
@@ -1229,10 +1273,25 @@ export default function ChatWidget() {
                                                     </>
                                                 ) : (
                                                     <>
-                                                        Estoy a tu disposición para ayudarte a encontrar la habitación ideal, cotizar tu estancia, resolver dudas sobre nuestras instalaciones o consultar tus reservaciones.
+                                                        Te ayudo a cotizar estancias, revisar disponibilidad en tiempo real o gestionar tus reservaciones.
                                                     </>
                                                 )}
                                             </p>
+                                            {/* Cuadrícula 2×2 de accesos rápidos (se oculta al iniciar conversación) */}
+                                            <div className="chat-welcome-grid">
+                                                {welcomeCards.map((card) => (
+                                                    <button
+                                                        key={card.title}
+                                                        type="button"
+                                                        className="chat-welcome-card"
+                                                        onClick={() => handleButtonClick(card.q)}
+                                                        disabled={isResponding}
+                                                    >
+                                                        <span className="chat-welcome-card-title">{card.title}</span>
+                                                        <span className="chat-welcome-card-desc">{card.desc}</span>
+                                                    </button>
+                                                ))}
+                                            </div>
                                         </div>
                                     </div>
                                 ) : (
@@ -1260,9 +1319,6 @@ export default function ChatWidget() {
                                                 key={index}
                                                 className={`chat-bubble-row ${msg.sender === 'user' ? 'user-row' : 'bot-row'}`}
                                             >
-                                                {msg.sender === 'bot' && (
-                                                    <div className="bubble-icon bot-icon"><Sparkles size={14} /></div>
-                                                )}
                                                 <div className={`chat-bubble ${msg.sender === 'user' ? 'bubble-user' : 'bubble-bot'} ${(hasTable || (isGerente && charts.length > 0)) ? 'has-table-bubble' : ''} ${isStoppedMsg && !cleanText ? 'is-stopped-bubble' : ''}`}>
                                                     {msg.sender === 'bot' ? (
                                                         <>
@@ -1331,9 +1387,6 @@ export default function ChatWidget() {
                                                         <div style={{ whiteSpace: 'pre-wrap' }}>{msg.text}</div>
                                                     )}
                                                 </div>
-                                                {msg.sender === 'user' && (
-                                                    <div className="bubble-icon user-icon"><User size={14} /></div>
-                                                )}
                                             </div>
                                         );
                                     })
@@ -1341,50 +1394,39 @@ export default function ChatWidget() {
                                 <div ref={messagesEndRef} />
                             </div>
 
-                            <div className="chat-quick-suggestions">
-                                {suggestionChips.map((chip) => (
-                                    <button
-                                        key={chip.label}
-                                        type="button"
-                                        className="suggestion-chip"
-                                        onClick={() => handleButtonClick(chip.q)}
-                                        disabled={isResponding}
-                                    >
-                                        {chip.label}
-                                    </button>
-                                ))}
-                            </div>
-
+                            {/* Compositor unificado en una sola cápsula (Opción A) */}
                             <form onSubmit={handleSend} className="chat-input-form">
-                                <input
-                                    type="text"
-                                    placeholder="Escribe tu consulta sobre hoteles, tarifas o reservaciones..."
-                                    value={input}
-                                    onChange={(e) => setInput(e.target.value)}
-                                    disabled={isResponding}
-                                    className="chat-input"
-                                />
-                                {isResponding ? (
-                                    <button
-                                        type="button"
-                                        onClick={handleCancelQuery}
-                                        className="chat-stop-btn"
-                                        title="Detener respuesta"
-                                        aria-label="Detener respuesta"
-                                    >
-                                        <Square size={15} fill="white" />
-                                    </button>
-                                ) : (
-                                    <button
-                                        type="submit"
-                                        disabled={!input.trim()}
-                                        className="chat-send-btn"
-                                        title="Enviar consulta"
-                                        aria-label="Enviar consulta"
-                                    >
-                                        <Send size={18} />
-                                    </button>
-                                )}
+                                <div className="chat-composer-pill">
+                                    <input
+                                        type="text"
+                                        placeholder="Pregunta por tarifas, suites o reservaciones..."
+                                        value={input}
+                                        onChange={(e) => setInput(e.target.value)}
+                                        disabled={isResponding}
+                                        className="chat-input"
+                                    />
+                                    {isResponding ? (
+                                        <button
+                                            type="button"
+                                            onClick={handleCancelQuery}
+                                            className="chat-stop-btn"
+                                            title="Detener respuesta"
+                                            aria-label="Detener respuesta"
+                                        >
+                                            <Square size={13} fill="white" />
+                                        </button>
+                                    ) : (
+                                        <button
+                                            type="submit"
+                                            disabled={!input.trim()}
+                                            className="chat-send-btn"
+                                            title="Enviar consulta"
+                                            aria-label="Enviar consulta"
+                                        >
+                                            <Send size={15} />
+                                        </button>
+                                    )}
+                                </div>
                             </form>
                         </div>
                     </div>
@@ -1392,18 +1434,22 @@ export default function ChatWidget() {
             )}
 
             <button
-                className={`chat-floating-btn ${isOpen ? 'active' : ''}`}
+                className={`chat-floating-btn ${isOpen && !isClosing ? 'active' : ''}`}
                 onClick={handleToggleChat}
                 aria-label="Asistente de Recepción"
-                title={isOpen ? "Minimizar asistente" : "Abrir Asistente de Recepción"}
+                aria-expanded={isOpen && !isClosing}
+                title={isOpen && !isClosing ? "Minimizar asistente" : "Abrir Asistente de Recepción"}
             >
-                {isOpen ? <X size={24} /> : <MessageSquare size={24} />}
-                {!isOpen && (
-                    <span className="chat-status-beacon" title="Servicio disponible">
-                        <span className="chat-status-beacon-ring"></span>
-                        <span className="chat-status-beacon-dot"></span>
-                    </span>
-                )}
+                <span className="chat-launcher-icon-stack" aria-hidden="true">
+                    <MessageSquare size={21} className="chat-launcher-icon icon-msg" />
+                    <X size={21} className="chat-launcher-icon icon-close" />
+                </span>
+                <span
+                    className={`chat-status-beacon ${isOpen && !isClosing ? 'is-hidden' : ''}`}
+                    title="Servicio disponible"
+                >
+                    <span className="chat-status-beacon-dot"></span>
+                </span>
             </button>
 
             <ConfirmDialog

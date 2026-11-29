@@ -6,7 +6,7 @@ import {
     ArrowRight, Info, SlidersHorizontal, User, Award, Phone,
     Mail, Check, HelpCircle, FileText, Sun, LogOut, Hotel,
     Lock, KeyRound, Eye, EyeOff, Moon, AlertCircle, CalendarPlus, Bell,
-    UserPlus, LogIn, Printer
+    UserPlus, LogIn, Printer, RotateCcw, List, LayoutGrid, Plus
 } from 'lucide-react';
 import {
     getHoteles,
@@ -354,6 +354,8 @@ export default function PortalHuespedPage({ initialSection = 'explorar' }) {
     const [heroIndex, setHeroIndex] = useState(0);
     const [modalRequiereSesion, setModalRequiereSesion] = useState(null);
     const [hoverHotelId, setHoverHotelId] = useState(null);
+    const [autoHotelIdx, setAutoHotelIdx] = useState(0);
+    const [acordeonPausado, setAcordeonPausado] = useState(false);
 
     const [hoteles, setHoteles] = useState([]);
     const [habitaciones, setHabitaciones] = useState([]);
@@ -369,6 +371,7 @@ export default function PortalHuespedPage({ initialSection = 'explorar' }) {
     const [filtroCategoria, setFiltroCategoria] = useState('TODAS');
     const [filtroCapacidad, setFiltroCapacidad] = useState(1);
     const [ordenCatalogo, setOrdenCatalogo] = useState('DESTACADOS');
+    const [vistaCatalogo, setVistaCatalogo] = useState('LISTA');
     const [fechaEntrada, setFechaEntrada] = useState(todayStr);
     const [fechaSalida, setFechaSalida] = useState(defaultCheckoutStr);
     const [busquedaTexto, setBusquedaTexto] = useState('');
@@ -536,6 +539,26 @@ export default function PortalHuespedPage({ initialSection = 'explorar' }) {
         return diff > 0 ? diff : 1;
     }, [fechaEntrada, fechaSalida]);
 
+    const hayFiltrosActivos = (
+        filtroHotel !== 'TODOS'
+        || filtroCategoria !== 'TODAS'
+        || Number(filtroCapacidad) !== 1
+        || ordenCatalogo !== 'DESTACADOS'
+        || fechaEntrada !== todayStr
+        || fechaSalida !== defaultCheckoutStr
+        || Boolean(busquedaTexto.trim())
+    );
+
+    const limpiarFiltrosCatalogo = () => {
+        setFiltroHotel('TODOS');
+        setFiltroCategoria('TODAS');
+        setFiltroCapacidad(1);
+        setOrdenCatalogo('DESTACADOS');
+        setFechaEntrada(todayStr);
+        setFechaSalida(defaultCheckoutStr);
+        setBusquedaTexto('');
+    };
+
     // Conteo de disponibles por hotel según las fechas seleccionadas
     const disponiblesPorHotelId = useMemo(() => {
         const map = {};
@@ -590,30 +613,52 @@ export default function PortalHuespedPage({ initialSection = 'explorar' }) {
         );
     }, [hoteles, disponiblesPorHotelId]);
 
-    // Filtrado y ordenamiento de habitaciones (incluye habitaciones ocupadas en otras fechas o con calendario de desocupación)
-    const habitacionesDisponibles = useMemo(() => {
-        const filtradas = habitaciones.filter(hab => {
+    // Rotación automática visual del acordeón de 5 hoteles (sin alterar filtroHotel hasta que el usuario elija uno)
+    useEffect(() => {
+        if (activeSection !== 'explorar' || hotelesUnicos.length <= 1 || filtroHotel !== 'TODOS' || acordeonPausado) {
+            return undefined;
+        }
+        const timer = setInterval(() => {
+            setAutoHotelIdx(prev => (prev + 1) % hotelesUnicos.length);
+        }, 5500);
+        return () => clearInterval(timer);
+    }, [activeSection, hotelesUnicos.length, filtroHotel, acordeonPausado]);
+
+    // Coincidencia de categoría flexible con todos los tipos de habitación del catálogo
+    const coincideCategoriaHabitacion = (hab, categoria) => {
+        if (!categoria || categoria === 'TODAS') return true;
+        const nombreTipo = (hab.tipoHabitacion?.nombre || '').toLowerCase();
+        if (categoria === 'SUITE') {
+            return nombreTipo.includes('suite') || nombreTipo.includes('villa') || nombreTipo.includes('master') || nombreTipo.includes('penthouse') || nombreTipo.includes('presidencial');
+        }
+        if (categoria === 'FAMILIAR') {
+            return nombreTipo.includes('familiar') || nombreTipo.includes('cuádruple') || nombreTipo.includes('cuadruple');
+        }
+        if (categoria === 'DOBLE') {
+            return nombreTipo.includes('doble') || nombreTipo.includes('matrimonial') || nombreTipo.includes('king') || nombreTipo.includes('estándar') || nombreTipo.includes('estandar');
+        }
+        if (categoria === 'INDIVIDUAL') {
+            return nombreTipo.includes('individual') || nombreTipo.includes('ejecutiv') || nombreTipo.includes('sencilla');
+        }
+        if (categoria === 'PLANTA_BAJA') return Number(hab.piso) === 1;
+        return true;
+    };
+
+    // Base filtrada por hotel, capacidad y búsqueda (sin categoría) para calcular conteos por categoría
+    const habitacionesBaseFiltro = useMemo(() => {
+        return habitaciones.filter(hab => {
             const evalHab = evaluarDisponibilidadHabitacion(hab, fechaEntrada, fechaSalida);
             if (!evalHab.esVendible) return false;
-
             if (filtroHotel !== 'TODOS' && String(hab.hotel?.idHotel) !== String(filtroHotel)) {
                 return false;
             }
-
             const cap = hab.tipoHabitacion?.capacidad || 1;
             if (cap < Number(filtroCapacidad)) {
                 return false;
             }
-
-            const nombreTipo = (hab.tipoHabitacion?.nombre || '').toLowerCase();
-            if (filtroCategoria === 'SUITE' && !nombreTipo.includes('suite')) return false;
-            if (filtroCategoria === 'FAMILIAR' && !nombreTipo.includes('familiar')) return false;
-            if (filtroCategoria === 'DOBLE' && !nombreTipo.includes('doble') && !nombreTipo.includes('matrimonial')) return false;
-            if (filtroCategoria === 'INDIVIDUAL' && !nombreTipo.includes('individual')) return false;
-            if (filtroCategoria === 'PLANTA_BAJA' && Number(hab.piso) !== 1) return false;
-
             if (busquedaTexto.trim()) {
                 const q = busquedaTexto.toLowerCase();
+                const nombreTipo = (hab.tipoHabitacion?.nombre || '').toLowerCase();
                 const matchHotel = (hab.hotel?.nombre || '').toLowerCase().includes(q);
                 const matchCiudad = (hab.hotel?.ciudad || '').toLowerCase().includes(q);
                 const matchTipo = nombreTipo.includes(q);
@@ -622,11 +667,27 @@ export default function PortalHuespedPage({ initialSection = 'explorar' }) {
             }
             return true;
         });
+    }, [habitaciones, filtroHotel, filtroCapacidad, busquedaTexto, fechaEntrada, fechaSalida]);
+
+    // Conteo en vivo de habitaciones por categoría para las píldoras del catálogo
+    const conteoPorCategoria = useMemo(() => {
+        const ids = ['TODAS', 'SUITE', 'FAMILIAR', 'DOBLE', 'INDIVIDUAL'];
+        const counts = {};
+        ids.forEach(id => {
+            counts[id] = habitacionesBaseFiltro.filter(h => coincideCategoriaHabitacion(h, id)).length;
+        });
+        return counts;
+    }, [habitacionesBaseFiltro]);
+
+    // Filtrado y ordenamiento de habitaciones respetando el criterio elegido
+    const habitacionesDisponibles = useMemo(() => {
+        const filtradas = habitacionesBaseFiltro.filter(hab => coincideCategoriaHabitacion(hab, filtroCategoria));
 
         return [...filtradas].sort((a, b) => {
             const dispA = evaluarDisponibilidadHabitacion(a, fechaEntrada, fechaSalida).disponibleEnFechas ? 1 : 0;
             const dispB = evaluarDisponibilidadHabitacion(b, fechaEntrada, fechaSalida).disponibleEnFechas ? 1 : 0;
-            if (dispA !== dispB) return dispB - dispA;
+            // En orden por precio o capacidad, respetar primero disponibilidad solo en Destacados
+            if (ordenCatalogo === 'DESTACADOS' && dispA !== dispB) return dispB - dispA;
 
             const pa = Number(a.tipoHabitacion?.precioBase || 0);
             const pb = Number(b.tipoHabitacion?.precioBase || 0);
@@ -637,10 +698,18 @@ export default function PortalHuespedPage({ initialSection = 'explorar' }) {
             if (ordenCatalogo === 'CAPACIDAD') return cb - ca;
             return 0;
         });
-    }, [habitaciones, filtroHotel, filtroCategoria, filtroCapacidad, busquedaTexto, ordenCatalogo, fechaEntrada, fechaSalida]);
+    }, [habitacionesBaseFiltro, filtroCategoria, ordenCatalogo, fechaEntrada, fechaSalida]);
 
+    // Cantidad real de habitaciones libres en el rango de fechas seleccionado
+    const habitacionesLibresEnFechasCount = useMemo(() => {
+        return habitacionesDisponibles.filter(hab =>
+            evaluarDisponibilidadHabitacion(hab, fechaEntrada, fechaSalida).disponibleEnFechas
+        ).length;
+    }, [habitacionesDisponibles, fechaEntrada, fechaSalida]);
 
+    // Solo mostrar la tarjeta destacada grande en modo Destacados; al ordenar por precio/capacidad mostrar todas en cuadrícula ordenada
     const suiteDestacada = useMemo(() => {
+        if (ordenCatalogo !== 'DESTACADOS') return null;
         return habitacionesDisponibles.find(hab =>
             evaluarDisponibilidadHabitacion(hab, fechaEntrada, fechaSalida).disponibleEnFechas &&
             (hab.tipoHabitacion?.nombre || '').toLowerCase().includes('suite')
@@ -648,10 +717,10 @@ export default function PortalHuespedPage({ initialSection = 'explorar' }) {
             || habitacionesDisponibles.find(hab => evaluarDisponibilidadHabitacion(hab, fechaEntrada, fechaSalida).disponibleEnFechas)
             || habitacionesDisponibles[0]
             || null;
-    }, [habitacionesDisponibles, fechaEntrada, fechaSalida]);
+    }, [habitacionesDisponibles, fechaEntrada, fechaSalida, ordenCatalogo]);
 
     const habitacionesRestantes = useMemo(() => {
-        if (!suiteDestacada) return [];
+        if (!suiteDestacada) return habitacionesDisponibles;
         return habitacionesDisponibles.filter(hab => hab.idHabitacion !== suiteDestacada.idHabitacion);
     }, [habitacionesDisponibles, suiteDestacada]);
 
@@ -855,24 +924,37 @@ export default function PortalHuespedPage({ initialSection = 'explorar' }) {
         }
     };
 
+    const [perfilError, setPerfilError] = useState('');
+    const [perfilSuccess, setPerfilSuccess] = useState('');
+
     const handleGuardarPreferenciasPerfil = async (e) => {
         e.preventDefault();
+        setPerfilError('');
+        setPerfilSuccess('');
         const nombreLimpio = nombrePerfil.trim();
         const telefonoLimpio = telefonoHuesped.trim();
         if (!nombreLimpio) {
-            showAlert('error', 'El nombre del titular no puede estar vacío.');
+            const msg = 'El nombre del titular no puede estar vacío.';
+            setPerfilError(msg);
+            showAlert('error', msg);
             return;
         }
         if (!/^\d{10}$/.test(telefonoLimpio)) {
-            showAlert('error', 'El teléfono debe contener exactamente 10 dígitos numéricos.');
+            const msg = `El teléfono debe tener exactamente 10 dígitos numéricos (ingresaste ${telefonoLimpio.length}).`;
+            setPerfilError(msg);
+            showAlert('error', msg);
             return;
         }
         try {
             setGuardandoPerfil(true);
             await updateProfile({ nombre: nombreLimpio, telefono: telefonoLimpio });
-            showAlert('success', 'Tus datos de perfil se actualizaron correctamente.');
+            const msg = 'Tus datos de perfil se actualizaron correctamente.';
+            setPerfilSuccess(msg);
+            showAlert('success', msg);
         } catch (err) {
-            showAlert('error', err.message || 'No se pudo actualizar tu perfil.');
+            const msg = err.message || 'No se pudo actualizar tu perfil.';
+            setPerfilError(msg);
+            showAlert('error', msg);
         } finally {
             setGuardandoPerfil(false);
         }
@@ -960,171 +1042,33 @@ export default function PortalHuespedPage({ initialSection = 'explorar' }) {
             {activeSection === 'explorar' && (
                 <>
                     {/* =========================================================
-                        HERO DE MARCA CON FOTOGRAFÍA COSTERA
+                        ENCABEZADO EDITORIAL UNIFICADO
                        ========================================================= */}
                     <section className="hp-hero">
-                        <div
-                            className="hp-hero-bg"
-                            style={{ backgroundImage: `url('${IMAGENES_HOTEL.heroCosta.webp}')` }}
-                            role="img"
-                            aria-label={IMAGENES_HOTEL.heroCosta.alt}
-                        />
-                        <div className="hp-hero-overlay" />
-
                         <div className="hp-hero-content">
-                            <div className="hp-hero-badge">
-                                <span className="hp-hero-dot" />
-                                <span>Colección México · Tarifa Preferencial Directa</span>
-                            </div>
+                            <p className="hp-hero-kicker">
+                                Hola, {primerNombre}
+                            </p>
                             <h1 className="hp-hero-title">
-                                Hospitalidad mexicana diseñada para el descanso
+                                Explora nuestros hoteles
                             </h1>
                             <p className="hp-hero-subtitle">
-                                Hola, <strong>{primerNombre}</strong>. Explora nuestras propiedades en Cancún, Ciudad de México, Acapulco, Guadalajara y Atlacomulco con apartado inmediato sin costo por 24 horas.
+                                Selecciona un destino para descubrir sus suites disponibles, amenidades exclusivas y apartado inmediato sin costo por 24 horas.
                             </p>
                         </div>
                     </section>
 
-                    {/* =========================================================
-                        BUSCADOR DE DISPONIBILIDAD COMPACTO (SOLAPADO)
-                       ========================================================= */}
-                    <div className="hp-search-dock" id="hp-search-dock">
-                        {/* Fila táctil móvil */}
-                        <div
-                            className="hp-search-mobile-bar"
-                            onClick={() => setPanelBusquedaMovil(prev => !prev)}
-                            role="button"
-                            tabIndex={0}
-                            aria-expanded={panelBusquedaMovil}
-                            aria-label="Modificar fechas y huéspedes"
-                            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setPanelBusquedaMovil(prev => !prev); }}
-                        >
-                            <div className="hp-search-mobile-summary-text">
-                                <span className="hp-mobile-pill-item">
-                                    <Calendar size={14} /> {fechaEntrada} &rarr; {fechaSalida}
-                                </span>
-                                <span className="hp-mobile-pill-item">
-                                    <Users size={14} /> {filtroCapacidad} {filtroCapacidad === 1 ? 'huésped' : 'huéspedes'}
-                                </span>
-                            </div>
-                            <span className="btn btn-ghost hp-mobile-toggle-tag">
-                                {panelBusquedaMovil ? 'Cerrar' : 'Ajustar'}
-                            </span>
-                        </div>
-
-                        {/* Campos de búsqueda */}
-                        <div className={`hp-search-grid ${panelBusquedaMovil ? 'mobile-expanded' : ''}`}>
-                            <div className="hp-search-field">
-                                <label htmlFor="hp-search-llegada">
-                                    <Calendar size={14} /> Llegada
-                                </label>
-                                <input
-                                    id="hp-search-llegada"
-                                    type="date"
-                                    className="hp-search-input"
-                                    value={fechaEntrada}
-                                    min={todayStr}
-                                    onChange={(e) => {
-                                        const nuevaLlegada = e.target.value;
-                                        setFechaEntrada(nuevaLlegada);
-                                        if (fechaSalida <= nuevaLlegada) {
-                                            setFechaSalida(sumarDiasFecha(nuevaLlegada, nochesSeleccionadas));
-                                        }
-                                    }}
-                                />
-                            </div>
-
-                            <div className="hp-search-field">
-                                <label htmlFor="hp-search-salida">
-                                    <Calendar size={14} /> Salida
-                                </label>
-                                <input
-                                    id="hp-search-salida"
-                                    type="date"
-                                    className="hp-search-input"
-                                    value={fechaSalida}
-                                    min={sumarDiasFecha(fechaEntrada || todayStr, 1)}
-                                    onChange={(e) => setFechaSalida(e.target.value)}
-                                />
-                            </div>
-
-                            <div className="hp-search-field">
-                                <label htmlFor="hp-search-huespedes">
-                                    <Users size={14} /> Huéspedes
-                                </label>
-                                <select
-                                    id="hp-search-huespedes"
-                                    className="hp-search-select"
-                                    value={filtroCapacidad}
-                                    onChange={(e) => setFiltroCapacidad(Number(e.target.value))}
-                                >
-                                    {[1, 2, 3, 4, 5, 6].map(n => (
-                                        <option key={n} value={n}>{n} {n === 1 ? 'huésped' : 'huéspedes'}</option>
-                                    ))}
-                                </select>
-                            </div>
-
-                            <div className="hp-search-field">
-                                <label htmlFor="hp-search-destino">
-                                    <MapPin size={14} /> Destino
-                                </label>
-                                <select
-                                    id="hp-search-destino"
-                                    className="hp-search-select"
-                                    value={filtroHotel}
-                                    onChange={(e) => setFiltroHotel(e.target.value)}
-                                >
-                                    <option value="TODOS">Todos los destinos ({hotelesUnicos.length} propiedades)</option>
-                                    {hotelesUnicos.map(h => (
-                                        <option key={h.idHotel} value={h.idHotel}>
-                                            {h.nombre} — {h.ciudad}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
-                        </div>
-
-                        <div className="hp-search-summary-row">
-                            <div className="hp-search-summary-tags">
-                                <span className="hp-summary-chip num">
-                                    <Clock size={13} /> {nochesSeleccionadas} {nochesSeleccionadas === 1 ? 'noche' : 'noches'} de estancia
-                                </span>
-                                <span className="hp-summary-chip num">
-                                    {habitacionesDisponibles.length} {habitacionesDisponibles.length === 1 ? 'suite disponible' : 'suites disponibles'}
-                                </span>
-                            </div>
-                        </div>
-                    </div>
-
                     {alertMsg.text && (
-                        <div className={`alert ${alertMsg.type === 'error' ? 'alert-error' : 'alert-success'}`} style={{ marginTop: '1.5rem', marginBottom: '1.5rem' }}>
+                        <div className={`alert ${alertMsg.type === 'error' ? 'alert-error' : 'alert-success'}`} style={{ marginTop: '1rem', marginBottom: '1.5rem' }}>
                             <span>{alertMsg.text}</span>
                         </div>
                     )}
 
                     {/* =========================================================
-                        DESTINOS: PRESENTACIÓN EDITORIAL
+                        DESTINOS: ACORDEÓN ARQUITECTÓNICO CON MICRO-RADAR
                        ========================================================= */}
                     {hotelesUnicos.length > 0 && (
                         <section className="hp-destinations-section">
-                            <div className="hp-section-header">
-                                <div>
-                                    <h2 className="hp-section-title">Destinos &amp; Colección de Hoteles</h2>
-                                    <p className="hp-section-desc">
-                                        Selecciona una propiedad para explorar sus suites disponibles y amenidades exclusivas.
-                                    </p>
-                                </div>
-                                {filtroHotel !== 'TODOS' && (
-                                    <button
-                                        type="button"
-                                        className="btn btn-ghost"
-                                        onClick={() => setFiltroHotel('TODOS')}
-                                    >
-                                        Ver todas las propiedades &times;
-                                    </button>
-                                )}
-                            </div>
-
                             {/* Acordeón Arquitectónico Híbrido con Micro-Radar Cartográfico */}
                             {(() => {
                                 const irASuitesHotel = (hotelId) => {
@@ -1139,14 +1083,20 @@ export default function PortalHuespedPage({ initialSection = 'explorar' }) {
                                 return (
                                     <div
                                         className="hp-accordion-container"
-                                        onMouseLeave={() => setHoverHotelId(null)}
+                                        onMouseEnter={() => setAcordeonPausado(true)}
+                                        onMouseLeave={() => {
+                                            setAcordeonPausado(false);
+                                            setHoverHotelId(null);
+                                        }}
                                     >
                                         {hotelesUnicos.map((h, idx) => {
                                             const isSel = String(filtroHotel) === String(h.idHotel);
+                                            const hotelAutoId = hotelesUnicos[autoHotelIdx % hotelesUnicos.length]?.idHotel ?? hotelesUnicos[0]?.idHotel;
                                             const hotelActivoId = hoverHotelId !== null
                                                 ? hoverHotelId
-                                                : (filtroHotel !== 'TODOS' ? filtroHotel : (hotelesUnicos[0]?.idHotel));
+                                                : (filtroHotel !== 'TODOS' ? filtroHotel : hotelAutoId);
                                             const isExpanded = String(hotelActivoId) === String(h.idHotel);
+                                            const mostrarProgresoAuto = isExpanded && filtroHotel === 'TODOS' && !acordeonPausado && hotelesUnicos.length > 1;
                                             const c = disponiblesPorHotelId[h.idHotel] || 0;
                                             const v = vendiblesPorHotelId[h.idHotel] || 0;
                                             const perfil = obtenerPerfilHotel(h);
@@ -1194,7 +1144,7 @@ export default function PortalHuespedPage({ initialSection = 'explorar' }) {
                                                     {/* Vista Colapsada (Franja Vertical en Escritorio / Cinta en Móvil) */}
                                                     {!isExpanded && (
                                                         <div className="hp-accordion-collapsed-content">
-                                                            <div className="hp-accordion-collapsed-num">{perfil.numero || `0${idx + 1}`}</div>
+                                                            <div className="hp-accordion-collapsed-num">{String(idx + 1).padStart(2, '0')}</div>
                                                             <div className="hp-accordion-collapsed-title">{h.ciudad.toUpperCase()}</div>
                                                             <div className="hp-accordion-collapsed-tag">{perfil.tag}</div>
                                                         </div>
@@ -1203,23 +1153,16 @@ export default function PortalHuespedPage({ initialSection = 'explorar' }) {
                                                     {/* Vista Expandida (Ficha Panorámica de Lujo + Micro-Radar) */}
                                                     {isExpanded && (
                                                         <div className="hp-accordion-expanded-content">
-                                                            {/* Cabecera superior del panel activo */}
+                                                            {/* Cabecera superior del panel activo: índice, ciudad y disponibilidad en una línea limpia */}
                                                             <div className="hp-accordion-expanded-top">
                                                                 <div className="hp-accordion-dest-badge-col">
                                                                     <span className="hp-accordion-dest-index">
-                                                                        {perfil.numero || `0${idx + 1}`} · {h.ciudad.toUpperCase()}
+                                                                        {String(idx + 1).padStart(2, '0')} · {h.ciudad.toUpperCase()} · {c > 0 ? `${c} ${c === 1 ? 'LIBRE' : 'LIBRES'}` : (v > 0 ? 'VER FECHAS' : 'AGOTADO')}
                                                                     </span>
                                                                     <h3 className="hp-accordion-dest-title">{h.nombre}</h3>
-                                                                    <div className="hp-accordion-tags-row">
-                                                                        <span className="hp-accordion-tag-pill">{perfil.tag}</span>
-                                                                        <span className={`hp-accordion-avail-pill ${c > 0 ? 'is-avail' : (v > 0 ? 'is-dates' : 'is-soldout')}`}>
-                                                                            <span className="hp-property-status-indicator" />
-                                                                            {c > 0 ? `${c} disponibles` : (v > 0 ? 'Ver fechas' : 'Agotado')}
-                                                                        </span>
-                                                                    </div>
                                                                 </div>
 
-                                                                {/* Micro-Radar Cartográfico Flotante Idéntico al Concepto */}
+                                                                {/* Micro-Radar Cartográfico limpio sin etiquetas superpuestas */}
                                                                 <div
                                                                     className="hp-accordion-radar-slot"
                                                                     onClick={(e) => e.stopPropagation()}
@@ -1244,17 +1187,12 @@ export default function PortalHuespedPage({ initialSection = 'explorar' }) {
                                                                 </div>
                                                             </div>
 
-                                                            {/* Pie inferior con servicios, tarifa y CTA */}
+                                                            {/* Pie inferior limpio: amenidades en 1 línea editorial + tarifa y CTA */}
                                                             <div className="hp-accordion-expanded-bottom">
                                                                 <div className="hp-accordion-amenities-col">
-                                                                    <p className="hp-accordion-vibe-text">{perfil.vibe}</p>
-                                                                    <div className="hp-accordion-amenities-pills">
-                                                                        {(perfil.amenidades || []).map((amenidad, aIdx) => (
-                                                                            <span key={aIdx} className="hp-accordion-amenity-chip">
-                                                                                {amenidad}
-                                                                            </span>
-                                                                        ))}
-                                                                    </div>
+                                                                    <p className="hp-accordion-amenities-line">
+                                                                        {(perfil.amenidades || []).join(' · ')}
+                                                                    </p>
                                                                 </div>
 
                                                                 <div className="hp-accordion-action-col">
@@ -1280,6 +1218,15 @@ export default function PortalHuespedPage({ initialSection = 'explorar' }) {
                                                             </div>
                                                         </div>
                                                     )}
+
+                                                    {/* Barra de progreso sutil durante la rotación automática visual */}
+                                                    {mostrarProgresoAuto && (
+                                                        <span
+                                                            key={`prog-${h.idHotel}-${autoHotelIdx}`}
+                                                            className="hp-accordion-progress-bar"
+                                                            aria-hidden="true"
+                                                        />
+                                                    )}
                                                 </article>
                                             );
                                         })}
@@ -1301,90 +1248,204 @@ export default function PortalHuespedPage({ initialSection = 'explorar' }) {
                                         : 'Suites y espacios de descanso'}
                                 </h2>
                                 <p className="hp-section-desc">
-                                    {filtroHotel !== 'TODOS' ? (
-                                        <span>
-                                            Mostrando opciones disponibles en {hotelesUnicos.find(h => String(h.idHotel) === String(filtroHotel))?.nombre}.{' '}
-                                            <button
-                                                type="button"
-                                                className="hp-clear-filter-inline"
-                                                onClick={() => setFiltroHotel('TODOS')}
-                                            >
-                                                Ver todas las propiedades &times;
-                                            </button>
-                                        </span>
-                                    ) : (
-                                        'Tarifas por noche con impuestos incluidos, cancelaciones claras y servicios de autor.'
-                                    )}
+                                    {filtroHotel !== 'TODOS'
+                                        ? `Mostrando opciones disponibles en ${hotelesUnicos.find(h => String(h.idHotel) === String(filtroHotel))?.nombre}.`
+                                        : 'Tarifas por noche con impuestos incluidos, cancelaciones claras y servicios de autor.'}
                                 </p>
                             </div>
                         </div>
 
-                        {/* Cinta rápida de sedes con tarifas reales de BD */}
-                        {hotelesUnicos.length > 1 && (
-                            <div className="hp-category-bar" style={{ marginBottom: 12 }}>
-                                <button
-                                    type="button"
-                                    className={`hp-cat-pill ${filtroHotel === 'TODOS' ? 'active' : ''}`}
-                                    onClick={() => setFiltroHotel('TODOS')}
-                                >
-                                    Todas las sedes ({habitaciones.filter(h => (h.estado || '').toLowerCase() !== 'mantenimiento').length})
-                                </button>
-                                {hotelesUnicos.map((h) => {
-                                    const minPrecio = precioMinimoPorHotelId[h.idHotel];
-                                    const dispCount = disponiblesPorHotelId[h.idHotel] || 0;
-                                    return (
-                                        <button
-                                            key={h.idHotel}
-                                            type="button"
-                                            className={`hp-cat-pill ${String(filtroHotel) === String(h.idHotel) ? 'active' : ''}`}
-                                            onClick={() => setFiltroHotel(String(h.idHotel))}
-                                        >
-                                            <span>{h.nombre} · {h.ciudad}</span>
-                                            {minPrecio ? (
-                                                <span className="num" style={{ marginLeft: 6, opacity: 0.85, fontWeight: 700 }}>
-                                                    (${Number(minPrecio).toLocaleString('es-MX')}+ · {dispCount} {dispCount === 1 ? 'libre' : 'libres'})
-                                                </span>
-                                            ) : null}
-                                        </button>
-                                    );
-                                })}
+                        {/* Buscador de disponibilidad integrado directamente sobre el catálogo de suites */}
+                        <div className="hp-search-dock" id="hp-search-dock">
+                            {/* Fila táctil móvil */}
+                            <div
+                                className="hp-search-mobile-bar"
+                                onClick={() => setPanelBusquedaMovil(prev => !prev)}
+                                role="button"
+                                tabIndex={0}
+                                aria-expanded={panelBusquedaMovil}
+                                aria-label="Modificar fechas y huéspedes"
+                                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setPanelBusquedaMovil(prev => !prev); }}
+                            >
+                                <div className="hp-search-mobile-summary-text">
+                                    <span className="hp-mobile-pill-item">
+                                        <Calendar size={14} /> {fechaEntrada} &rarr; {fechaSalida}
+                                    </span>
+                                    <span className="hp-mobile-pill-item">
+                                        <Users size={14} /> {filtroCapacidad} {filtroCapacidad === 1 ? 'huésped' : 'huéspedes'}
+                                    </span>
+                                </div>
+                                <span className="btn btn-ghost hp-mobile-toggle-tag">
+                                    {panelBusquedaMovil ? 'Cerrar' : 'Ajustar'}
+                                </span>
                             </div>
-                        )}
 
-                        {/* Barra de filtros de categoría y orden */}
-                        <div className="hp-catalog-toolbar">
-                            <div className="hp-category-bar">
-                                {[
-                                    { id: 'TODAS', label: 'Todas las suites' },
-                                    { id: 'SUITE', label: 'Suites Signature' },
-                                    { id: 'FAMILIAR', label: 'Familiares' },
-                                    { id: 'DOBLE', label: 'Dobles & King' },
-                                    { id: 'INDIVIDUAL', label: 'Ejecutivas' }
-                                ].map(cat => (
-                                    <button
-                                        key={cat.id}
-                                        type="button"
-                                        className={`hp-cat-pill ${filtroCategoria === cat.id ? 'active' : ''}`}
-                                        onClick={() => setFiltroCategoria(cat.id)}
+                            {/* Campos de búsqueda */}
+                            <div className={`hp-search-grid ${panelBusquedaMovil ? 'mobile-expanded' : ''}`}>
+                                <div className="hp-search-field">
+                                    <label htmlFor="hp-search-llegada">
+                                        <Calendar size={14} /> Llegada
+                                    </label>
+                                    <input
+                                        id="hp-search-llegada"
+                                        type="date"
+                                        className="hp-search-input"
+                                        value={fechaEntrada}
+                                        min={todayStr}
+                                        onChange={(e) => {
+                                            const nuevaLlegada = e.target.value;
+                                            setFechaEntrada(nuevaLlegada);
+                                            if (fechaSalida <= nuevaLlegada) {
+                                                setFechaSalida(sumarDiasFecha(nuevaLlegada, nochesSeleccionadas));
+                                            }
+                                        }}
+                                    />
+                                </div>
+
+                                <div className="hp-search-field">
+                                    <label htmlFor="hp-search-salida">
+                                        <Calendar size={14} /> Salida
+                                    </label>
+                                    <input
+                                        id="hp-search-salida"
+                                        type="date"
+                                        className="hp-search-input"
+                                        value={fechaSalida}
+                                        min={sumarDiasFecha(fechaEntrada || todayStr, 1)}
+                                        onChange={(e) => {
+                                            const nuevaSalida = e.target.value;
+                                            if (!nuevaSalida || nuevaSalida <= fechaEntrada) {
+                                                setFechaSalida(sumarDiasFecha(fechaEntrada || todayStr, 1));
+                                            } else {
+                                                setFechaSalida(nuevaSalida);
+                                            }
+                                        }}
+                                    />
+                                </div>
+
+                                <div className="hp-search-field">
+                                    <label htmlFor="hp-search-huespedes">
+                                        <Users size={14} /> Huéspedes
+                                    </label>
+                                    <select
+                                        id="hp-search-huespedes"
+                                        className="hp-search-select"
+                                        value={filtroCapacidad}
+                                        onChange={(e) => setFiltroCapacidad(Number(e.target.value))}
                                     >
-                                        {cat.label}
-                                    </button>
-                                ))}
+                                        {[1, 2, 3, 4, 5, 6].map(n => (
+                                            <option key={n} value={n}>{n} {n === 1 ? 'huésped' : 'huéspedes'}</option>
+                                        ))}
+                                    </select>
+                                </div>
+
+                                <div className="hp-search-field">
+                                    <label htmlFor="hp-search-destino">
+                                        <MapPin size={14} /> Destino
+                                    </label>
+                                    <select
+                                        id="hp-search-destino"
+                                        className="hp-search-select"
+                                        value={filtroHotel}
+                                        onChange={(e) => setFiltroHotel(e.target.value)}
+                                    >
+                                        <option value="TODOS">Todos los destinos ({hotelesUnicos.length} propiedades)</option>
+                                        {hotelesUnicos.map(h => (
+                                            <option key={h.idHotel} value={h.idHotel}>
+                                                {h.nombre} — {h.ciudad}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
                             </div>
 
-                            <div className="hp-catalog-order-wrap">
-                                <SlidersHorizontal size={14} color="var(--text-muted)" />
-                                <select
-                                    className="hp-catalog-order-select"
-                                    value={ordenCatalogo}
-                                    onChange={(e) => setOrdenCatalogo(e.target.value)}
-                                    aria-label="Ordenar catálogo"
-                                >
-                                    <option value="DESTACADOS">Destacados</option>
-                                    <option value="PRECIO_ASC">Precio: menor a mayor</option>
-                                    <option value="PRECIO_DESC">Precio: mayor a menor</option>
-                                    <option value="CAPACIDAD">Mayor capacidad</option>
-                                </select>
+                            {/* Fila unificada de categorías con conteo real, disponibilidad en fechas y ordenamiento */}
+                            <div className="hp-search-toolbar-row">
+                                <div className="hp-category-bar">
+                                    {[
+                                        { id: 'TODAS', label: 'Todas las suites' },
+                                        { id: 'SUITE', label: 'Suites Signature' },
+                                        { id: 'FAMILIAR', label: 'Familiares' },
+                                        { id: 'DOBLE', label: 'Dobles & King' },
+                                        { id: 'INDIVIDUAL', label: 'Ejecutivas' }
+                                    ].map(cat => {
+                                        const count = conteoPorCategoria[cat.id] ?? 0;
+                                        return (
+                                            <button
+                                                key={cat.id}
+                                                type="button"
+                                                className={`hp-cat-pill ${filtroCategoria === cat.id ? 'active' : ''} ${count === 0 && cat.id !== 'TODAS' ? 'is-empty' : ''}`}
+                                                onClick={() => setFiltroCategoria(cat.id)}
+                                            >
+                                                <span>{cat.label}</span>
+                                                <span className="hp-cat-pill-count num">{count}</span>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+
+                                <div className="hp-search-toolbar-right">
+                                    <span className="hp-search-inline-summary num">
+                                        <Clock size={13} />
+                                        {nochesSeleccionadas} {nochesSeleccionadas === 1 ? 'noche' : 'noches'} ·{' '}
+                                        {habitacionesLibresEnFechasCount === habitacionesDisponibles.length ? (
+                                            <><strong>{habitacionesLibresEnFechasCount}</strong> {habitacionesLibresEnFechasCount === 1 ? 'libre' : 'libres'}</>
+                                        ) : (
+                                            <><strong>{habitacionesLibresEnFechasCount}</strong> libres de {habitacionesDisponibles.length}</>
+                                        )}
+                                    </span>
+
+                                    {hayFiltrosActivos && (
+                                        <button
+                                            type="button"
+                                            className="hp-clear-filters-btn"
+                                            onClick={limpiarFiltrosCatalogo}
+                                            aria-label="Limpiar filtros"
+                                            title="Limpiar filtros"
+                                        >
+                                            <RotateCcw size={14} />
+                                        </button>
+                                    )}
+
+                                    <div className="hp-catalog-order-wrap">
+                                        <SlidersHorizontal size={14} color="var(--text-muted)" />
+                                        <select
+                                            className="hp-catalog-order-select"
+                                            value={ordenCatalogo}
+                                            onChange={(e) => setOrdenCatalogo(e.target.value)}
+                                            aria-label="Ordenar catálogo"
+                                        >
+                                            <option value="DESTACADOS">Destacados</option>
+                                            <option value="PRECIO_ASC">Precio: menor a mayor</option>
+                                            <option value="PRECIO_DESC">Precio: mayor a menor</option>
+                                            <option value="CAPACIDAD">Mayor capacidad</option>
+                                        </select>
+                                    </div>
+
+                                    {/* Selector de vista solo con íconos (Lista horizontal / Cuadrícula minimalista) */}
+                                    <div className="hp-view-switcher" role="group" aria-label="Cambiar vista de habitaciones">
+                                        <button
+                                            type="button"
+                                            className={`hp-view-btn ${vistaCatalogo === 'LISTA' ? 'is-active' : ''}`}
+                                            onClick={() => setVistaCatalogo('LISTA')}
+                                            aria-label="Vista en lista"
+                                            aria-pressed={vistaCatalogo === 'LISTA'}
+                                            title="Vista en lista"
+                                        >
+                                            <List size={15} />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className={`hp-view-btn ${vistaCatalogo === 'GRID' ? 'is-active' : ''}`}
+                                            onClick={() => setVistaCatalogo('GRID')}
+                                            aria-label="Vista en cuadrícula"
+                                            aria-pressed={vistaCatalogo === 'GRID'}
+                                            title="Vista en cuadrícula"
+                                        >
+                                            <LayoutGrid size={15} />
+                                        </button>
+                                    </div>
+                                </div>
                             </div>
                         </div>
 
@@ -1414,236 +1475,241 @@ export default function PortalHuespedPage({ initialSection = 'explorar' }) {
                                     Restablecer filtros
                                 </button>
                             </div>
-                        ) : (
-                            <>
-                                {/* Suite destacada grande (Featured Suite) */}
-                                {suiteDestacada && (() => {
-                                    const evalSuite = evaluarDisponibilidadHabitacion(suiteDestacada, fechaEntrada, fechaSalida);
-                                    return (
-                                    <article className="hp-suite-featured-card">
-                                        <div className="hp-suite-featured-media">
-                                            <img
-                                                src={obtenerImagenHabitacion(suiteDestacada)}
-                                                alt={obtenerAltHabitacion(suiteDestacada)}
-                                                className="hp-suite-featured-img"
-                                                loading="lazy"
-                                                referrerPolicy="no-referrer"
-                                                onError={(e) => aplicarFallbackImagen(e, obtenerPresetHabitacion(suiteDestacada))}
-                                            />
-                                            <span className="hp-suite-featured-badge">
-                                                Suite Signature · {suiteDestacada.hotel?.ciudad || 'Costa del Pacífico'}
-                                            </span>
-                                        </div>
+                        ) : vistaCatalogo === 'LISTA' ? (
+                            /* Vista 1: Lista Horizontal Boutique con entrada escalonada */
+                            <div className="hp-rooms-list" key="vista-lista">
+                                {habitacionesDisponibles.map((hab, idx) => {
+                                    const precioNoche = Number(hab.tipoHabitacion?.precioBase || 0);
+                                    const totalEstimado = precioNoche * nochesSeleccionadas;
+                                    const amenidades = obtenerAmenidadesHabitacion(hab);
+                                    const capacidad = hab.tipoHabitacion?.capacidad || 2;
+                                    const evalHab = evaluarDisponibilidadHabitacion(hab, fechaEntrada, fechaSalida);
+                                    const puedeExtender = !evalHab.disponibleEnFechas
+                                        && hab.diaExtraDisponible
+                                        && misReservas.some(r => r.idReserva === hab.idReservaActiva);
 
-                                        <div className="hp-suite-featured-info">
-                                            <div className="hp-suite-featured-meta">
-                                                <span>{suiteDestacada.hotel?.nombre} &bull; {suiteDestacada.hotel?.ciudad}</span>
-                                                <span>&bull;</span>
-                                                <span>Hasta {suiteDestacada.tipoHabitacion?.capacidad || 2} personas</span>
-                                                {isAuthenticated && (
-                                                    <>
-                                                        <span>&bull;</span>
-                                                        <span>{obtenerSuperficieHabitacion(suiteDestacada)}</span>
-                                                    </>
+                                    return (
+                                        <article
+                                            key={hab.idHabitacion}
+                                            className={`hp-room-row-card hp-room-anim-list ${!evalHab.disponibleEnFechas ? 'has-date-conflict' : ''}`}
+                                            style={{ '--card-idx': Math.min(idx, 8) }}
+                                        >
+                                            <div className="hp-room-row-media">
+                                                <img
+                                                    src={obtenerImagenHabitacion(hab)}
+                                                    alt={obtenerAltHabitacion(hab)}
+                                                    className="hp-room-img"
+                                                    loading="lazy"
+                                                    referrerPolicy="no-referrer"
+                                                    onError={(e) => aplicarFallbackImagen(e, obtenerPresetHabitacion(hab))}
+                                                />
+                                                <div className="hp-room-location-tag">
+                                                    <MapPin size={12} /> {hab.hotel?.ciudad || 'México'}{isAuthenticated ? ` · Hab. ${hab.numero}` : ''}
+                                                </div>
+                                                {/* Solo mostrar aviso sobre la foto cuando la habitación tenga ocupación en las fechas */}
+                                                {!evalHab.disponibleEnFechas && (
+                                                    <span className="hp-room-status-pill is-busy">
+                                                        <Clock size={11} />
+                                                        Libre desde {formatearFechaOcupacion(evalHab.fechaLiberacion)}
+                                                    </span>
                                                 )}
                                             </div>
 
-                                            <h3 className="hp-suite-featured-title">
-                                                {suiteDestacada.tipoHabitacion?.nombre}
-                                            </h3>
+                                            <div className="hp-room-row-info">
+                                                <div>
+                                                    <div className="hp-room-row-meta">
+                                                        {evalHab.disponibleEnFechas && (
+                                                            <span
+                                                                className="hp-room-avail-dot"
+                                                                title="Disponible para tus fechas"
+                                                                aria-label="Disponible para tus fechas"
+                                                            />
+                                                        )}
+                                                        <span className="hp-room-hotel-name">{hab.hotel?.nombre}</span>
+                                                        <span>&bull;</span>
+                                                        <span>Hasta {capacidad} {capacidad === 1 ? 'persona' : 'personas'}</span>
+                                                        {isAuthenticated && (
+                                                            <>
+                                                                <span>&bull;</span>
+                                                                <span>{obtenerSuperficieHabitacion(hab)}</span>
+                                                            </>
+                                                        )}
+                                                    </div>
+                                                    <h3 className="hp-room-row-title">{hab.tipoHabitacion?.nombre}</h3>
+                                                </div>
 
-                                            <p className="hp-suite-featured-desc">
-                                                {suiteDestacada.tipoHabitacion?.descripcion || 'Espacio amplio con terraza privada frente al océano, acabados en madera de roble, lino fresco y servicio exclusivo de hospitalidad.'}
-                                            </p>
+                                                <div className="hp-room-amenity-pills">
+                                                    {amenidades.slice(0, 4).map((a, i) => (
+                                                        <span key={i} className="hp-room-amenity-chip">{a.label}</span>
+                                                    ))}
+                                                </div>
 
-                                            <div className="hp-suite-amenities-text">
-                                                {obtenerAmenidadesHabitacion(suiteDestacada).slice(0, 3).map(a => a.label).join(' · ')}
+                                                {puedeExtender && (
+                                                    <div>
+                                                        <button
+                                                            type="button"
+                                                            className="hp-occupancy-jump-btn"
+                                                            disabled={extendiendoReservaId === hab.idHabitacion}
+                                                            onClick={() => handleAgregarDiaExtraHabitacion(hab)}
+                                                        >
+                                                            {extendiendoReservaId === hab.idHabitacion
+                                                                ? 'Extendiendo...'
+                                                                : `+1 Día extra (+$${Number(hab.costoDiaExtra || precioNoche).toLocaleString('es-MX')})`}
+                                                        </button>
+                                                    </div>
+                                                )}
                                             </div>
 
-                                            {/* Disponibilidad con confidencialidad para huéspedes */}
-                                            {!evalSuite.disponibleEnFechas ? (
-                                                <div className="hp-room-occupancy-banner is-occupied">
-                                                    <div className="hp-occupancy-row-main">
-                                                        <Clock size={14} />
+                                            <div className="hp-room-row-aside">
+                                                <div className="hp-room-row-price">
+                                                    <div className="hp-room-price-night num">
+                                                        ${precioNoche.toLocaleString('es-MX', { minimumFractionDigits: 0 })} <span className="hp-unit">MXN / noche</span>
+                                                    </div>
+                                                    <div className="hp-room-price-total num">
+                                                        Total ${totalEstimado.toLocaleString('es-MX', { minimumFractionDigits: 0 })} MXN ({nochesSeleccionadas} {nochesSeleccionadas === 1 ? 'noche' : 'noches'})
+                                                    </div>
+                                                </div>
+
+                                                <div className="hp-room-row-actions">
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-primary"
+                                                        onClick={() => abrirModalReserva(hab, !evalHab.disponibleEnFechas ? evalHab.fechaLiberacion : null)}
+                                                    >
                                                         <span>
-                                                            <strong>Disponible a partir del:</strong> <span className="num">{formatearFechaOcupacion(evalSuite.fechaLiberacion, true)}</span>
+                                                            {!evalHab.disponibleEnFechas && evalHab.fechaLiberacion
+                                                                ? `Desde ${formatearFechaOcupacion(evalHab.fechaLiberacion)}`
+                                                                : 'Reservar ahora'}
+                                                        </span>
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-ghost"
+                                                        onClick={() => abrirDetalleHabitacion(hab)}
+                                                    >
+                                                        Ver detalles
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </article>
+                                    );
+                                })}
+                            </div>
+                        ) : (
+                            /* Vista 2: Cuadrícula Minimalista Editorial con entrada escalonada */
+                            <div className="hp-rooms-grid" key="vista-grid">
+                                {habitacionesDisponibles.map((hab, idx) => {
+                                    const precioNoche = Number(hab.tipoHabitacion?.precioBase || 0);
+                                    const totalEstimado = precioNoche * nochesSeleccionadas;
+                                    const amenidades = obtenerAmenidadesHabitacion(hab);
+                                    const capacidad = hab.tipoHabitacion?.capacidad || 2;
+                                    const evalHab = evaluarDisponibilidadHabitacion(hab, fechaEntrada, fechaSalida);
+                                    const puedeExtender = !evalHab.disponibleEnFechas
+                                        && hab.diaExtraDisponible
+                                        && misReservas.some(r => r.idReserva === hab.idReservaActiva);
+
+                                    return (
+                                        <article
+                                            key={hab.idHabitacion}
+                                            className={`hp-room-card hp-room-anim-grid ${!evalHab.disponibleEnFechas ? 'has-date-conflict' : ''}`}
+                                            style={{ '--card-idx': Math.min(idx, 8) }}
+                                        >
+                                            <div>
+                                                <div className="hp-room-media-wrap">
+                                                    <img
+                                                        src={obtenerImagenHabitacion(hab)}
+                                                        alt={obtenerAltHabitacion(hab)}
+                                                        className="hp-room-img"
+                                                        loading="lazy"
+                                                        referrerPolicy="no-referrer"
+                                                        onError={(e) => aplicarFallbackImagen(e, obtenerPresetHabitacion(hab))}
+                                                    />
+                                                    <div className="hp-room-location-tag">
+                                                        <MapPin size={12} /> {hab.hotel?.ciudad || 'México'}{isAuthenticated ? ` · Hab. ${hab.numero}` : ''}
+                                                    </div>
+                                                    {!evalHab.disponibleEnFechas && (
+                                                        <span className="hp-room-status-pill is-busy">
+                                                            <Clock size={11} />
+                                                            Libre {formatearFechaOcupacion(evalHab.fechaLiberacion)}
+                                                        </span>
+                                                    )}
+                                                </div>
+
+                                                <div className="hp-room-body-minimal">
+                                                    <div className="hp-room-header-meta">
+                                                        <span className="hp-room-hotel-wrap">
+                                                            {evalHab.disponibleEnFechas && (
+                                                                <span
+                                                                    className="hp-room-avail-dot"
+                                                                    title="Disponible para tus fechas"
+                                                                    aria-label="Disponible para tus fechas"
+                                                                />
+                                                            )}
+                                                            <span className="hp-room-hotel-name">{hab.hotel?.nombre}</span>
+                                                        </span>
+                                                        <span className="hp-room-capacity">
+                                                            {capacidad} {capacidad === 1 ? 'huésped' : 'huéspedes'}{isAuthenticated ? ` · ${obtenerSuperficieHabitacion(hab)}` : ''}
                                                         </span>
                                                     </div>
-                                                    {suiteDestacada.diaExtraDisponible && misReservas.some(r => r.idReserva === suiteDestacada.idReservaActiva) && (
-                                                        <div style={{ marginTop: 4 }}>
+
+                                                    <h3 className="hp-room-title">{hab.tipoHabitacion?.nombre}</h3>
+
+                                                    <div className="hp-room-amenities-inline">
+                                                        {amenidades.slice(0, 3).map(a => a.label).join(' · ')}
+                                                    </div>
+
+                                                    {puedeExtender && (
+                                                        <div style={{ marginTop: 8 }}>
                                                             <button
                                                                 type="button"
                                                                 className="hp-occupancy-jump-btn"
-                                                                disabled={extendiendoReservaId === suiteDestacada.idHabitacion}
-                                                                onClick={() => handleAgregarDiaExtraHabitacion(suiteDestacada)}
+                                                                disabled={extendiendoReservaId === hab.idHabitacion}
+                                                                onClick={() => handleAgregarDiaExtraHabitacion(hab)}
                                                             >
-                                                                {extendiendoReservaId === suiteDestacada.idHabitacion
+                                                                {extendiendoReservaId === hab.idHabitacion
                                                                     ? 'Extendiendo...'
-                                                                    : `+1 Día extra (+$${Number(suiteDestacada.costoDiaExtra || suiteDestacada.tipoHabitacion?.precioBase || 0).toLocaleString('es-MX')})`}
+                                                                    : `+1 Día extra (+$${Number(hab.costoDiaExtra || precioNoche).toLocaleString('es-MX')})`}
                                                             </button>
                                                         </div>
                                                     )}
                                                 </div>
-                                            ) : (
-                                                <div className="hp-room-occupancy-banner is-free">
-                                                    <div className="hp-occupancy-row-main">
-                                                        <CheckCircle2 size={14} />
-                                                        <span><strong>Disponible</strong> · Lista para tus fechas de estancia</span>
-                                                    </div>
-                                                </div>
-                                            )}
+                                            </div>
 
-                                            <div className="hp-suite-featured-footer">
-                                                <div>
-                                                    <div className="hp-price-night-label num">
-                                                        ${Number(suiteDestacada.tipoHabitacion?.precioBase || 0).toLocaleString('es-MX', { minimumFractionDigits: 2 })} MXN <span className="hp-unit">/ noche</span>
-                                                    </div>
-                                                    <div className="hp-price-total-label num">
-                                                        ${(Number(suiteDestacada.tipoHabitacion?.precioBase || 0) * nochesSeleccionadas).toLocaleString('es-MX', { minimumFractionDigits: 2 })} MXN
-                                                    </div>
-                                                    <div className="hp-price-subtext">
-                                                        Total por {nochesSeleccionadas} {nochesSeleccionadas === 1 ? 'noche' : 'noches'} · Impuestos incluidos
-                                                    </div>
+                                            <div className="hp-room-footer-minimal">
+                                                <div className="hp-room-price-col">
+                                                    <span className="hp-room-price-night num">
+                                                        ${precioNoche.toLocaleString('es-MX', { minimumFractionDigits: 0 })} <span className="hp-unit">/ noche</span>
+                                                    </span>
+                                                    <span className="hp-room-price-total num">
+                                                        ${totalEstimado.toLocaleString('es-MX', { minimumFractionDigits: 0 })} total ({nochesSeleccionadas} n.)
+                                                    </span>
                                                 </div>
 
-                                                <div className="hp-card-actions">
+                                                <div className="hp-card-actions-minimal">
                                                     <button
                                                         type="button"
-                                                        className="btn btn-ghost"
-                                                        onClick={() => abrirDetalleHabitacion(suiteDestacada)}
+                                                        className="btn btn-ghost hp-btn-compact"
+                                                        onClick={() => abrirDetalleHabitacion(hab)}
                                                     >
-                                                        Ver detalles
+                                                        Detalles
                                                     </button>
                                                     <button
                                                         type="button"
-                                                        className="btn btn-primary"
-                                                        onClick={() => abrirModalReserva(suiteDestacada, !evalSuite.disponibleEnFechas ? evalSuite.fechaLiberacion : null)}
+                                                        className="btn btn-primary hp-btn-compact"
+                                                        onClick={() => abrirModalReserva(hab, !evalHab.disponibleEnFechas ? evalHab.fechaLiberacion : null)}
                                                     >
                                                         <span>
-                                                            {!evalSuite.disponibleEnFechas && evalSuite.fechaLiberacion
-                                                                ? `Disponible desde ${formatearFechaOcupacion(evalSuite.fechaLiberacion)}`
+                                                            {!evalHab.disponibleEnFechas && evalHab.fechaLiberacion
+                                                                ? formatearFechaOcupacion(evalHab.fechaLiberacion)
                                                                 : 'Reservar'}
                                                         </span>
-                                                        <ArrowRight size={16} />
                                                     </button>
                                                 </div>
                                             </div>
-                                        </div>
-                                    </article>
+                                        </article>
                                     );
-                                })()}
-
-                                {/* Cuadrícula con proporción 16:10 para las demás habitaciones */}
-                                {habitacionesRestantes.length > 0 && (
-                                    <div className="hp-rooms-grid">
-                                        {habitacionesRestantes.map(hab => {
-                                            const precioNoche = Number(hab.tipoHabitacion?.precioBase || 0);
-                                            const totalEstimado = precioNoche * nochesSeleccionadas;
-                                            const amenidades = obtenerAmenidadesHabitacion(hab);
-                                            const capacidad = hab.tipoHabitacion?.capacidad || 2;
-                                            const evalHab = evaluarDisponibilidadHabitacion(hab, fechaEntrada, fechaSalida);
-
-                                            return (
-                                                <article key={hab.idHabitacion} className={`hp-room-card ${!evalHab.disponibleEnFechas ? 'has-date-conflict' : ''}`}>
-                                                    <div className="hp-room-media-wrap">
-                                                        <img
-                                                            src={obtenerImagenHabitacion(hab)}
-                                                            alt={obtenerAltHabitacion(hab)}
-                                                            className="hp-room-img"
-                                                            loading="lazy"
-                                                            referrerPolicy="no-referrer"
-                                                            onError={(e) => aplicarFallbackImagen(e, obtenerPresetHabitacion(hab))}
-                                                        />
-                                                        <div className="hp-room-location-tag">
-                                                            <MapPin size={12} /> {hab.hotel?.ciudad || 'México'} {isAuthenticated ? `· Hab. ${hab.numero}` : ''}
-                                                        </div>
-                                                    </div>
-
-                                                    <div className="hp-room-body">
-                                                        <div className="hp-room-header-meta">
-                                                            <span className="hp-room-hotel-name">{hab.hotel?.nombre}</span>
-                                                            <span className="hp-room-capacity">Hasta {capacidad} personas</span>
-                                                        </div>
-
-                                                        <h3 className="hp-room-title">
-                                                            {hab.tipoHabitacion?.nombre}
-                                                        </h3>
-
-                                                        <div className="hp-room-amenities-text">
-                                                            {amenidades.slice(0, 3).map(a => a.label).join(' · ')}
-                                                        </div>
-
-                                                        {/* Disponibilidad con confidencialidad para huéspedes */}
-                                                        {!evalHab.disponibleEnFechas ? (
-                                                            <div className="hp-room-occupancy-banner is-occupied compact">
-                                                                <div className="hp-occupancy-row-main">
-                                                                    <Clock size={13} />
-                                                                    <span>
-                                                                        <strong>Disponible a partir del:</strong> <span className="num">{formatearFechaOcupacion(evalHab.fechaLiberacion, true)}</span>
-                                                                    </span>
-                                                                </div>
-                                                                {hab.diaExtraDisponible && misReservas.some(r => r.idReserva === hab.idReservaActiva) && (
-                                                                    <div style={{ marginTop: 4 }}>
-                                                                        <button
-                                                                            type="button"
-                                                                            className="hp-occupancy-jump-btn"
-                                                                            disabled={extendiendoReservaId === hab.idHabitacion}
-                                                                            onClick={() => handleAgregarDiaExtraHabitacion(hab)}
-                                                                        >
-                                                                            {extendiendoReservaId === hab.idHabitacion
-                                                                                ? 'Extendiendo...'
-                                                                                : `+1 Día extra (+$${Number(hab.costoDiaExtra || precioNoche).toLocaleString('es-MX')})`}
-                                                                        </button>
-                                                                    </div>
-                                                                )}
-                                                            </div>
-                                                        ) : (
-                                                            <div className="hp-room-occupancy-banner is-free compact">
-                                                                <div className="hp-occupancy-row-main">
-                                                                    <CheckCircle2 size={13} />
-                                                                    <span><strong>Disponible</strong> · Lista para reservar</span>
-                                                                </div>
-                                                            </div>
-                                                        )}
-
-                                                        <div className="hp-room-footer-row">
-                                                            <div className="hp-room-price-col">
-                                                                <span className="hp-room-price-night num">
-                                                                    ${precioNoche.toLocaleString('es-MX', { minimumFractionDigits: 2 })} MXN <span className="hp-unit">/ noche</span>
-                                                                </span>
-                                                                <span className="hp-room-price-total num">
-                                                                    Total: ${totalEstimado.toLocaleString('es-MX', { minimumFractionDigits: 2 })} MXN ({nochesSeleccionadas} n.)
-                                                                </span>
-                                                            </div>
-
-                                                            <div className="hp-card-actions">
-                                                                <button
-                                                                    type="button"
-                                                                    className="btn btn-ghost"
-                                                                    onClick={() => abrirDetalleHabitacion(hab)}
-                                                                >
-                                                                    Ver detalles
-                                                                </button>
-                                                                <button
-                                                                    type="button"
-                                                                    className="btn btn-primary"
-                                                                    onClick={() => abrirModalReserva(hab, !evalHab.disponibleEnFechas ? evalHab.fechaLiberacion : null)}
-                                                                >
-                                                                    <span>
-                                                                        {!evalHab.disponibleEnFechas && evalHab.fechaLiberacion
-                                                                            ? `Desde ${formatearFechaOcupacion(evalHab.fechaLiberacion)}`
-                                                                            : 'Reservar'}
-                                                                    </span>
-                                                                </button>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                </article>
-                                            );
-                                        })}
-                                    </div>
-                                )}
-                            </>
+                                })}
+                            </div>
                         )}
                     </section>
                 </>
@@ -1654,40 +1720,40 @@ export default function PortalHuespedPage({ initialSection = 'explorar' }) {
                ================================================================= */}
             {activeSection === 'mis-reservas' && (
                 <section>
-                    <div className="hp-section-header">
+                    <div className="hp-section-header hp-reservas-header">
                         <div>
-                            <div className="hp-section-kicker">Centro de Viajes del Huésped</div>
-                            <h2 className="hp-section-title">Mis Reservaciones e Itinerarios</h2>
+                            <h1 className="hp-hero-title">Mis Reservaciones</h1>
                             <p className="hp-section-desc">
                                 Gestiona tus próximas estancias, descarga tu pase de abordar, confirma pre-reservas o reprograma tus fechas.
                             </p>
                         </div>
-                        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                        <div className="hp-reservas-header-actions">
                             {isAuthenticated && (
-                                <>
-                                    <button type="button" className="btn btn-secondary hp-details-btn" onClick={() => cambiarSeccion('mi-perfil')}>
-                                        <User size={15} /> Mi Perfil y Preferencias
-                                    </button>
-                                    <button type="button" className="btn btn-secondary" onClick={cargarDatos}>
-                                        <RefreshCw size={15} /> Actualizar
-                                    </button>
-                                </>
+                                <button
+                                    type="button"
+                                    className="hp-icon-action-btn"
+                                    onClick={cargarDatos}
+                                    aria-label="Actualizar reservaciones"
+                                    title="Actualizar reservaciones"
+                                >
+                                    <RefreshCw size={15} />
+                                </button>
                             )}
                             <button type="button" className="btn btn-primary" onClick={() => cambiarSeccion('explorar')}>
-                                <BedDouble size={16} /> Explorar Suites
+                                <BedDouble size={16} /> Explorar hoteles
                             </button>
                         </div>
                     </div>
 
                     {!isAuthenticated ? (
                         <div className="table-card" style={{ padding: '56px 24px', textAlign: 'center', maxWidth: 560, margin: '0 auto' }}>
-                            <div style={{ width: 56, height: 56, borderRadius: '50%', background: 'rgba(196, 85, 58, 0.1)', color: 'var(--brand-terracotta)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', marginBottom: 16 }}>
+                            <div style={{ width: 56, height: 56, borderRadius: '50%', background: 'var(--brand-terracotta-light)', color: 'var(--brand-terracotta)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', marginBottom: 16 }}>
                                 <Lock size={26} />
                             </div>
-                            <h3 style={{ fontSize: '1.35rem', fontWeight: 800, color: '#0f172a', marginBottom: 8 }}>
+                            <h3 style={{ fontSize: '1.35rem', fontWeight: 700, color: 'var(--brand-ocean)', marginBottom: 8 }}>
                                 Inicia sesión para consultar tus reservaciones
                             </h3>
-                            <p style={{ color: '#64748b', maxWidth: 440, margin: '0 auto 24px', fontSize: '0.95rem', lineHeight: 1.55 }}>
+                            <p style={{ color: 'var(--text-muted)', maxWidth: 440, margin: '0 auto 24px', fontSize: '0.95rem', lineHeight: 1.55 }}>
                                 Como visitante puedes explorar nuestras propiedades y tarifas. Para gestionar tus itinerarios, pases de abordar y pre-reservas necesitas acceder a tu cuenta.
                             </p>
                             <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
@@ -1701,48 +1767,65 @@ export default function PortalHuespedPage({ initialSection = 'explorar' }) {
                         </div>
                     ) : (
                         <>
-                    {/* Filtros por Estado de Reservación */}
+                    {/* Filtros por Estado unificados con el catálogo de habitaciones */}
                     <div className="hp-category-bar" style={{ marginBottom: '1.5rem' }}>
                         {[
-                            { id: 'TODAS', label: `Todas (${misReservas.length})` },
-                            { id: 'ACTIVAS', label: `Confirmadas / En curso (${misReservas.filter(r => r.estado === 'Confirmada' || r.estado === 'Ocupada').length})` },
-                            { id: 'PRE_RESERVAS', label: `Pre-reservas por confirmar (${misReservas.filter(r => r.estado === 'Pre-reserva').length})` },
-                            { id: 'CANCELADAS', label: `Historial / Canceladas (${misReservas.filter(r => r.estado === 'Cancelada' || r.estado === 'Finalizada' || r.estado === 'No-Show').length})` }
+                            { id: 'TODAS', label: 'Todas', count: misReservas.length },
+                            { id: 'ACTIVAS', label: 'Activas', count: misReservas.filter(r => r.estado === 'Confirmada' || r.estado === 'Ocupada').length },
+                            { id: 'PRE_RESERVAS', label: 'Por confirmar', count: misReservas.filter(r => r.estado === 'Pre-reserva').length },
+                            { id: 'CANCELADAS', label: 'Historial', count: misReservas.filter(r => r.estado === 'Cancelada' || r.estado === 'Finalizada' || r.estado === 'No-Show').length }
                         ].map(tab => (
                             <button
                                 key={tab.id}
                                 type="button"
-                                className={`hp-cat-pill ${filtroEstadoReserva === tab.id ? 'active' : ''}`}
+                                className={`hp-cat-pill ${filtroEstadoReserva === tab.id ? 'active' : ''} ${tab.count === 0 && tab.id !== 'TODAS' ? 'is-empty' : ''}`}
                                 onClick={() => setFiltroEstadoReserva(tab.id)}
                             >
-                                {tab.label}
+                                <span>{tab.label}</span>
+                                <span className="hp-cat-pill-count num">{tab.count}</span>
                             </button>
                         ))}
                     </div>
 
                     {reservasFiltradas.length === 0 ? (
                         <div className="table-card" style={{ padding: '64px 24px', textAlign: 'center' }}>
-                            <Calendar size={48} style={{ color: '#f59e0b', marginBottom: 14 }} />
-                            <h3 style={{ fontSize: '1.35rem', fontWeight: 800, color: '#0f172a', marginBottom: 8 }}>
+                            <Calendar size={44} style={{ color: 'var(--brand-terracotta)', marginBottom: 14, opacity: 0.7 }} />
+                            <h3 style={{ fontSize: '1.3rem', fontWeight: 700, color: 'var(--brand-ocean)', marginBottom: 8 }}>
                                 No hay reservaciones en esta categoría
                             </h3>
-                            <p style={{ color: '#64748b', maxWidth: 480, margin: '0 auto 20px', fontSize: '0.95rem' }}>
+                            <p style={{ color: 'var(--text-muted)', maxWidth: 480, margin: '0 auto 20px', fontSize: '0.94rem' }}>
                                 Explora nuestras propiedades en Cancún, Ciudad de México, Guadalajara y más destinos para programar tu próxima estancia.
                             </p>
                             <button type="button" className="btn btn-primary" onClick={() => cambiarSeccion('explorar')}>
-                                Reservar <ArrowRight size={16} />
+                                Explorar hoteles <ArrowRight size={16} />
                             </button>
                         </div>
                     ) : (
-                        <div className="hp-boarding-list">
-                            {reservasFiltradas.map(r => {
+                        <div className="hp-boarding-list" key={filtroEstadoReserva}>
+                            {reservasFiltradas.map((r, idx) => {
                                 const esPreReserva = r.estado === 'Pre-reserva';
-                                const esActiva = r.estado !== 'Cancelada' && r.estado !== 'Finalizada';
+                                const esCancelada = r.estado === 'Cancelada';
+                                const esFinalizada = r.estado === 'Finalizada';
+                                const esOcupada = r.estado === 'Ocupada';
+                                const esActiva = !esCancelada && !esFinalizada && r.estado !== 'No-Show';
+                                const estadoClase = esCancelada || r.estado === 'No-Show'
+                                    ? 'cancelada'
+                                    : esPreReserva
+                                        ? 'prereserva'
+                                        : esOcupada
+                                            ? 'ocupada'
+                                            : esFinalizada
+                                                ? 'finalizada'
+                                                : 'confirmada';
                                 const saldoPendiente = Math.max(Number(r.total || 0) - Number(r.anticipo || 0), 0);
                                 const llegada = formatFechaItinerario(r.fechaEntrada);
                                 const salida = formatFechaItinerario(r.fechaSalida);
                                 return (
-                                    <article key={r.idReserva} className="hp-boarding-pass">
+                                    <article
+                                        key={r.idReserva}
+                                        className={`hp-boarding-pass hp-room-anim-list is-status-${estadoClase}`}
+                                        style={{ '--card-idx': Math.min(idx, 8) }}
+                                    >
                                         {/* Sección 1: Portada Fotográfica de la Suite */}
                                         <div className="hp-boarding-media">
                                             <img
@@ -1858,46 +1941,47 @@ export default function PortalHuespedPage({ initialSection = 'explorar' }) {
                                         {/* Sección 3: Talón / Cupón Perforado (Stub) con Folio y Acciones Contextuales */}
                                         <div className="hp-boarding-stub">
                                             <div className="hp-boarding-stub-top">
-                                                <div>
-                                                    <div className="hp-boarding-folio-tag">FOLIO DE ESTANCIA</div>
-                                                    <div style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--brand-ocean)' }}>
-                                                        <span className="num">{r.folio || `#${r.idReserva}`}</span>
-                                                    </div>
+                                                <div className="hp-boarding-stub-header-row">
+                                                    <span className="hp-boarding-folio-tag">FOLIO</span>
+                                                    <span className={`hp-boarding-status-inline is-${estadoClase}`}>
+                                                        <span className="hp-boarding-status-dot" aria-hidden="true" />
+                                                        <span>{r.estado}</span>
+                                                    </span>
                                                 </div>
-                                                <EstadoBadge estado={r.estado} />
+                                                <div className="hp-boarding-folio-value num">
+                                                    {r.folio || `#${r.idReserva}`}
+                                                </div>
                                             </div>
 
-                                            {/* Desglose Financiero */}
+                                            {/* Desglose Financiero con tokens cálidos de marca */}
                                             <div className="hp-boarding-finance-block">
-                                                <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
-                                                    Inversión de Estancia
+                                                <div className="hp-boarding-finance-kicker">
+                                                    Total de estancia
                                                 </div>
                                                 <div className="hp-boarding-finance-total">
-                                                    $<span className="num">{Number(r.total || 0).toLocaleString('es-MX', { minimumFractionDigits: 2 })}</span> <span style={{ fontSize: '0.72rem', color: '#64748b' }}>MXN</span>
+                                                    $<span className="num">{Number(r.total || 0).toLocaleString('es-MX', { minimumFractionDigits: 2 })}</span> <span className="hp-boarding-currency">MXN</span>
                                                 </div>
                                                 <div className="hp-boarding-finance-detail">
                                                     <span>Anticipo:</span>
-                                                    <strong style={{ color: Number(r.anticipo || 0) > 0 ? '#059669' : '#64748b' }} className="num">
+                                                    <strong style={{ color: Number(r.anticipo || 0) > 0 ? 'var(--brand-palm, #2d5a43)' : 'var(--text-muted)' }} className="num">
                                                         ${Number(r.anticipo || 0).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                                     </strong>
                                                 </div>
-                                                {r.estado === 'Cancelada' ? (
-                                                    <div style={{
-                                                        marginTop: 6,
-                                                        padding: '4px 8px',
-                                                        borderRadius: 6,
-                                                        background: 'var(--color-error-bg, #fee2e2)',
-                                                        color: 'var(--color-error, #b91c1c)',
-                                                        fontSize: '0.74rem',
-                                                        fontWeight: 600,
-                                                        lineHeight: 1.3
-                                                    }}>
-                                                        {r.observaciones ? r.observaciones : 'Reservación cancelada'}
-                                                    </div>
+                                                {esCancelada ? (
+                                                    r.observaciones ? (() => {
+                                                        const partesObs = String(r.observaciones).split('|').map(s => s.trim()).filter(Boolean);
+                                                        const motivoLimpio = partesObs.length > 1 ? partesObs[partesObs.length - 1] : partesObs[0];
+                                                        return (
+                                                            <div className="hp-boarding-cancel-note">
+                                                                <span className="hp-boarding-cancel-label">Motivo</span>
+                                                                <span>{motivoLimpio}</span>
+                                                            </div>
+                                                        );
+                                                    })() : null
                                                 ) : (
                                                     <div className="hp-boarding-finance-detail">
                                                         <span>Restante al Check-in:</span>
-                                                        <strong style={{ color: saldoPendiente > 0 ? 'var(--brand-terracotta)' : '#059669' }} className="num">
+                                                        <strong style={{ color: saldoPendiente > 0 ? 'var(--brand-terracotta)' : 'var(--brand-palm, #2d5a43)' }} className="num">
                                                             ${saldoPendiente.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                                         </strong>
                                                     </div>
@@ -1906,13 +1990,13 @@ export default function PortalHuespedPage({ initialSection = 'explorar' }) {
 
                                             {/* Acciones Contextuales */}
                                             <div className="hp-boarding-actions">
-                                                {/* Botón de Pase de Abordar / Voucher siempre visible */}
+                                                {/* En reservas canceladas el comprobante es discreto; en activas/pre-reservas es primario */}
                                                 <button
                                                     type="button"
-                                                    className="hp-boarding-btn hp-boarding-btn-primary"
+                                                    className={`hp-boarding-btn ${esCancelada || esFinalizada ? 'hp-boarding-btn-secondary' : 'hp-boarding-btn-primary'}`}
                                                     onClick={() => setVoucherReserva(r)}
                                                 >
-                                                    <FileText size={14} /> Pase de abordar / Voucher
+                                                    <FileText size={14} /> {esCancelada ? 'Ver comprobante' : 'Pase de abordar / Voucher'}
                                                 </button>
 
                                                 {esPreReserva ? (
@@ -1964,11 +2048,11 @@ export default function PortalHuespedPage({ initialSection = 'explorar' }) {
                                                             <XCircle size={14} /> Cancelar estancia
                                                         </button>
                                                     </>
-                                                ) : (
-                                                    <div style={{ fontSize: '0.78rem', color: '#64748b', fontStyle: 'italic', textAlign: 'center', padding: '6px 0' }}>
+                                                ) : esFinalizada ? (
+                                                    <div className="hp-boarding-ended-note">
                                                         Estancia finalizada
                                                     </div>
-                                                )}
+                                                ) : null}
                                             </div>
                                         </div>
                                     </article>
@@ -1986,31 +2070,23 @@ export default function PortalHuespedPage({ initialSection = 'explorar' }) {
                ================================================================= */}
             {activeSection === 'mi-perfil' && (
                 <section>
-                    <div className="hp-section-header">
-                        <div>
-                            <div className="hp-section-kicker">Espacio Personal</div>
-                            <h2 className="hp-section-title">Perfil del Huésped</h2>
-                            <p className="hp-section-desc">
-                                Administra tu información personal, datos de contacto y credenciales de acceso.
-                            </p>
-                        </div>
-                        {isAuthenticated && (
-                            <button type="button" className="btn btn-secondary" onClick={() => cambiarSeccion('mis-reservas')}>
-                                <CalendarCheck size={16} /> Ver Mis Reservaciones ({misReservas.length})
-                            </button>
-                        )}
+                    <div className="hp-guide-header">
+                        <h1 className="hp-hero-title">Mi Perfil</h1>
+                        <p className="hp-section-desc">
+                            Administra tu información personal, datos de contacto y credenciales de acceso.
+                        </p>
                     </div>
 
                     {!isAuthenticated ? (
                         <div className="table-card" style={{ padding: '56px 24px', textAlign: 'center', maxWidth: 560, margin: '0 auto' }}>
-                            <div style={{ width: 56, height: 56, borderRadius: '50%', background: 'rgba(196, 85, 58, 0.1)', color: 'var(--brand-terracotta)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', marginBottom: 16 }}>
+                            <div style={{ width: 56, height: 56, borderRadius: '50%', background: 'var(--brand-terracotta-light)', color: 'var(--brand-terracotta)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', marginBottom: 16 }}>
                                 <User size={26} />
                             </div>
-                            <h3 style={{ fontSize: '1.35rem', fontWeight: 800, color: '#0f172a', marginBottom: 8 }}>
+                            <h3 style={{ fontSize: '1.35rem', fontWeight: 700, color: 'var(--brand-ocean)', marginBottom: 8 }}>
                                 Tu perfil de huésped está protegido
                             </h3>
-                            <p style={{ color: '#64748b', maxWidth: 440, margin: '0 auto 24px', fontSize: '0.95rem', lineHeight: 1.55 }}>
-                                Inicia sesión o regístrate para configurar tus preferencias de estancia, teléfono de contacto y credenciales de acceso.
+                            <p style={{ color: 'var(--text-muted)', maxWidth: 440, margin: '0 auto 24px', fontSize: '0.95rem', lineHeight: 1.55 }}>
+                                Inicia sesión o regístrate para configurar tus datos de contacto y credenciales de acceso.
                             </p>
                             <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
                                 <button type="button" className="btn btn-primary" onClick={() => navigate('/login')}>
@@ -2028,21 +2104,26 @@ export default function PortalHuespedPage({ initialSection = 'explorar' }) {
                                 {(user?.nombre || 'H')[0].toUpperCase()}
                             </div>
                             <div className="hp-profile-main-meta">
-                                <h3 className="hp-profile-name">{user?.nombre || 'Huésped Distinguido'}</h3>
+                                <h2 className="hp-profile-name">{user?.nombre || 'Huésped Distinguido'}</h2>
                                 <div className="hp-profile-email">
-                                    <Mail size={15} /> {user?.email}
+                                    <Mail size={14} /> {user?.email}
                                 </div>
-                                <div className="hp-profile-badge-row">
-                                    <span className="hp-profile-verified-badge">
-                                        <CheckCircle2 size={13} /> Correo Verificado
+                                <div className="hp-profile-status-line">
+                                    <span className="hp-profile-verified-inline">
+                                        <span className="hp-room-avail-dot" aria-hidden="true" />
+                                        Correo verificado
                                     </span>
-                                    <span className="hp-profile-reservas-badge">
-                                        <CalendarCheck size={13} /> {misReservas.length} {misReservas.length === 1 ? 'reservación' : 'reservaciones'}
+                                    <span className="hp-profile-sep" aria-hidden="true">&middot;</span>
+                                    <span className="num">
+                                        {misReservas.length} {misReservas.length === 1 ? 'reservación' : 'reservaciones'}
                                     </span>
                                     {totalNochesAcumuladas > 0 && (
-                                        <span className="hp-profile-reservas-badge">
-                                            <Moon size={13} /> {totalNochesAcumuladas} {totalNochesAcumuladas === 1 ? 'noche acumulada' : 'noches acumuladas'}
-                                        </span>
+                                        <>
+                                            <span className="hp-profile-sep" aria-hidden="true">&middot;</span>
+                                            <span className="num">
+                                                {totalNochesAcumuladas} {totalNochesAcumuladas === 1 ? 'noche acumulada' : 'noches acumuladas'}
+                                            </span>
+                                        </>
                                     )}
                                 </div>
                             </div>
@@ -2052,9 +2133,9 @@ export default function PortalHuespedPage({ initialSection = 'explorar' }) {
                             {/* Bloque 1: Información Personal y Teléfono de Contacto */}
                             <form onSubmit={handleGuardarPreferenciasPerfil} className="hp-profile-subblock">
                                 <div className="hp-profile-block-heading">
-                                    <User size={18} color="var(--brand-terracotta)" />
+                                    <span className="hp-editorial-icon-badge"><User size={16} /></span>
                                     <div>
-                                        <h4 className="hp-profile-form-title">Información de Contacto</h4>
+                                        <h3 className="hp-profile-form-title">Información de Contacto</h3>
                                         <p className="hp-profile-block-desc">Datos asociados a tus itinerarios y notificaciones de estancia.</p>
                                     </div>
                                 </div>
@@ -2074,7 +2155,7 @@ export default function PortalHuespedPage({ initialSection = 'explorar' }) {
                                     </div>
                                     <div className="form-group" style={{ marginBottom: 0 }}>
                                         <label className="form-label" htmlFor="perfil-email">Correo Electrónico (no editable)</label>
-                                        <input id="perfil-email" type="email" className="form-input" value={user?.email || ''} disabled />
+                                        <input id="perfil-email" type="email" className="form-input hp-input-readonly" value={user?.email || ''} disabled />
                                     </div>
                                     {/* Clase responsiva para ocupar 2 columnas en desktop y 1 en móvil */}
                                     <div className="form-group hp-profile-field-full" style={{ marginBottom: 0 }}>
@@ -2082,15 +2163,52 @@ export default function PortalHuespedPage({ initialSection = 'explorar' }) {
                                         <input
                                             id="perfil-telefono"
                                             type="tel"
+                                            inputMode="numeric"
                                             className="form-input"
                                             value={telefonoHuesped}
-                                            onChange={e => setTelefonoHuesped(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                                            onChange={e => {
+                                                setTelefonoHuesped(e.target.value.replace(/\D/g, '').slice(0, 10));
+                                                if (perfilError) setPerfilError('');
+                                                if (perfilSuccess) setPerfilSuccess('');
+                                            }}
                                             placeholder="Ej. 5512345678"
                                             maxLength={10}
+                                            aria-invalid={telefonoHuesped.length > 0 && telefonoHuesped.length < 10}
+                                            style={telefonoHuesped.length > 0 && telefonoHuesped.length < 10 ? { borderColor: '#dc2626' } : undefined}
                                             required
                                         />
+                                        {telefonoHuesped.length > 0 && telefonoHuesped.length < 10 && (
+                                            <p
+                                                role="alert"
+                                                style={{
+                                                    margin: '6px 0 0',
+                                                    fontSize: '0.78rem',
+                                                    fontWeight: 600,
+                                                    color: '#b91c1c',
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    gap: '6px'
+                                                }}
+                                            >
+                                                <AlertCircle size={14} style={{ flexShrink: 0 }} />
+                                                <span>
+                                                    Debe contener 10 dígitos ({telefonoHuesped.length}/10 — faltan {10 - telefonoHuesped.length}).
+                                                </span>
+                                            </p>
+                                        )}
                                     </div>
                                 </div>
+
+                                {perfilError && (
+                                    <div className="alert-banner alert-error" role="alert" style={{ marginTop: '0.9rem', marginBottom: 0 }}>
+                                        <AlertCircle size={16} /> <span>{perfilError}</span>
+                                    </div>
+                                )}
+                                {perfilSuccess && (
+                                    <div className="alert-banner alert-success" role="status" style={{ marginTop: '0.9rem', marginBottom: 0 }}>
+                                        <CheckCircle2 size={16} /> <span>{perfilSuccess}</span>
+                                    </div>
+                                )}
 
                                 <div className="hp-profile-contact-actions">
                                     <button type="submit" className="btn btn-primary hp-profile-save-btn" disabled={guardandoPerfil}>
@@ -2105,9 +2223,9 @@ export default function PortalHuespedPage({ initialSection = 'explorar' }) {
                             {/* Bloque 2: Seguridad y Cambio de Contraseña */}
                             <div className="hp-profile-subblock">
                                 <div className="hp-profile-block-heading">
-                                    <KeyRound size={18} color="var(--brand-terracotta)" />
+                                    <span className="hp-editorial-icon-badge"><KeyRound size={16} /></span>
                                     <div>
-                                        <h4 className="hp-profile-form-title">Seguridad y Cambio de Contraseña</h4>
+                                        <h3 className="hp-profile-form-title">Seguridad y Cambio de Contraseña</h3>
                                         <p className="hp-profile-block-desc">
                                             Actualiza tu clave de acceso ingresando tu contraseña actual y la nueva dos veces.
                                         </p>
@@ -2135,10 +2253,11 @@ export default function PortalHuespedPage({ initialSection = 'explorar' }) {
                                 )}
 
                                 <form onSubmit={handleCambiarPassword} className="hp-profile-pw-form">
-                                    <div className="form-group">
-                                        <label className="form-label">Contraseña Actual</label>
+                                    <div className="form-group" style={{ marginBottom: '1.15rem' }}>
+                                        <label className="form-label" htmlFor="perfil-pw-actual">Contraseña Actual</label>
                                         <div className="hp-pw-input-wrap">
                                             <input
+                                                id="perfil-pw-actual"
                                                 type={showPwActual ? 'text' : 'password'}
                                                 className="form-input"
                                                 placeholder="Ingresa tu contraseña actual"
@@ -2160,9 +2279,10 @@ export default function PortalHuespedPage({ initialSection = 'explorar' }) {
 
                                     <div className="hp-profile-fields-grid" style={{ marginBottom: 0 }}>
                                         <div className="form-group" style={{ marginBottom: 0 }}>
-                                            <label className="form-label">Nueva Contraseña (mínimo 8 caracteres)</label>
+                                            <label className="form-label" htmlFor="perfil-pw-nueva">Nueva Contraseña (mínimo 8 caracteres)</label>
                                             <div className="hp-pw-input-wrap">
                                                 <input
+                                                    id="perfil-pw-nueva"
                                                     type={showPwNueva ? 'text' : 'password'}
                                                     className="form-input"
                                                     placeholder="Mínimo 8 caracteres"
@@ -2183,9 +2303,10 @@ export default function PortalHuespedPage({ initialSection = 'explorar' }) {
                                         </div>
 
                                         <div className="form-group" style={{ marginBottom: 0 }}>
-                                            <label className="form-label">Confirmar Nueva Contraseña</label>
+                                            <label className="form-label" htmlFor="perfil-pw-confirmar">Confirmar Nueva Contraseña</label>
                                             <div className="hp-pw-input-wrap">
                                                 <input
+                                                    id="perfil-pw-confirmar"
                                                     type={showPwConfirmar ? 'text' : 'password'}
                                                     className="form-input"
                                                     placeholder="Repite tu nueva contraseña"
@@ -2256,50 +2377,47 @@ export default function PortalHuespedPage({ initialSection = 'explorar' }) {
                ================================================================= */}
             {activeSection === 'experiencias' && (
                 <section className="hp-editorial-guide">
-                    {/* Cabecera Editorial */}
-                    <div style={{ marginBottom: '2.5rem' }}>
-                        <div className="hp-editorial-chapter-kicker">Hospitalidad & Claridad Absoluta</div>
-                        <h2 className="hp-section-title" style={{ fontSize: 'clamp(2rem, 3.5vw, 2.75rem)', marginBottom: '1rem' }}>
-                            Guía del Huésped, Servicios y Políticas
-                        </h2>
-                        <p className="hp-editorial-lead">
-                            Concebimos la hospitalidad como un ejercicio de calidez y transparencia. Aquí encontrarás cada pauta operativa, nuestros rituales de bienvenida y las garantías financieras que respaldan tu estancia.
+                    {/* Cabecera Editorial alineada con Explorar Hoteles y Mis Reservaciones */}
+                    <div className="hp-guide-header">
+                        <h1 className="hp-hero-title">Guía y Políticas</h1>
+                        <p className="hp-section-desc">
+                            Conoce nuestros horarios de llegada y salida, modalidades de reservación, políticas de reembolso y respuestas rápidas para tu estancia.
                         </p>
                     </div>
 
-                    {/* Capítulo 1: El Ritual de Llegada y Despedida */}
+                    {/* 01: Llegada y Salida */}
                     <article className="hp-editorial-chapter">
                         <div>
-                            <div className="hp-editorial-chapter-kicker">Capítulo I</div>
-                            <h3 className="hp-editorial-chapter-title">El Ritual de Llegada y Despedida</h3>
+                            <div className="hp-editorial-chapter-kicker">01 · Llegada y Salida</div>
+                            <h2 className="hp-editorial-chapter-title">El Ritual de Llegada y Despedida</h2>
                             <p className="hp-editorial-chapter-text">
-                                Diseñamos los tiempos de recepción para asegurar que tu suite sea preparada con minuciosidad artesanal, garantizando ventilación natural, ropa de cama fresca y amenidades botánicas listas.
+                                Diseñamos los tiempos de recepción para asegurar que tu suite sea preparada con minuciosidad, garantizando ventilación natural, ropa de cama fresca y amenidades listas.
                             </p>
                             <ul className="hp-editorial-checklist">
                                 <li className="hp-editorial-check-item">
-                                    <Clock size={18} className="hp-editorial-check-icon" />
+                                    <span className="hp-editorial-icon-badge"><Clock size={16} /></span>
                                     <div>
-                                        <strong>Llegada (Check-in): A partir de las 15:00 hrs.</strong>
-                                        <div style={{ fontSize: '0.84rem', color: '#64748b' }}>
+                                        <strong>Llegada (Check-in): a partir de las 15:00 hrs.</strong>
+                                        <div className="hp-editorial-check-desc">
                                             Recepción abierta las 24 horas. Si llegas antes, puedes disfrutar de la alberca o dejar tu equipaje en custodia.
                                         </div>
                                     </div>
                                 </li>
                                 <li className="hp-editorial-check-item">
-                                    <Clock size={18} className="hp-editorial-check-icon" />
+                                    <span className="hp-editorial-icon-badge"><Clock size={16} /></span>
                                     <div>
-                                        <strong>Salida (Check-out): Hasta las 12:00 hrs.</strong>
-                                        <div style={{ fontSize: '0.84rem', color: '#64748b' }}>
+                                        <strong>Salida (Check-out): hasta las 12:00 hrs.</strong>
+                                        <div className="hp-editorial-check-desc">
                                             Permite a nuestro personal de camarería realizar la limpieza profunda de cada suite para los siguientes viajeros.
                                         </div>
                                     </div>
                                 </li>
                                 <li className="hp-editorial-check-item">
-                                    <ShieldCheck size={18} className="hp-editorial-check-icon" />
+                                    <span className="hp-editorial-icon-badge"><ShieldCheck size={16} /></span>
                                     <div>
-                                        <strong>Custodia de Equipaje de Cortesía.</strong>
-                                        <div style={{ fontSize: '0.84rem', color: '#64748b' }}>
-                                            Resguardamos tus pertenencias sin costo alguno antes de tu Check-in o después de tu Check-out.
+                                        <strong>Custodia de equipaje de cortesía.</strong>
+                                        <div className="hp-editorial-check-desc">
+                                            Resguardamos tus pertenencias sin costo antes de tu Check-in o después de tu Check-out.
                                         </div>
                                     </div>
                                 </li>
@@ -2318,7 +2436,7 @@ export default function PortalHuespedPage({ initialSection = 'explorar' }) {
                         </figure>
                     </article>
 
-                    {/* Capítulo 2: Modalidades y Garantías de Estancia */}
+                    {/* 02: Reservaciones */}
                     <article className="hp-editorial-chapter reverse">
                         <figure className="hp-editorial-card-figure">
                             <img
@@ -2332,36 +2450,36 @@ export default function PortalHuespedPage({ initialSection = 'explorar' }) {
                             </figcaption>
                         </figure>
                         <div>
-                            <div className="hp-editorial-chapter-kicker">Capítulo II</div>
-                            <h3 className="hp-editorial-chapter-title">Modalidades de Reservación</h3>
+                            <div className="hp-editorial-chapter-kicker">02 · Reservaciones</div>
+                            <h2 className="hp-editorial-chapter-title">Modalidades de Reservación</h2>
                             <p className="hp-editorial-chapter-text">
-                                Creemos en dar certidumbre a tus planes de viaje. Ofrecemos dos modalidades claras para que asegures tu lugar sin presiones innecesarias.
+                                Creemos en dar certidumbre a tus planes de viaje. Ofrecemos dos modalidades claras para que asegures tu estancia sin presiones innecesarias.
                             </p>
                             <ul className="hp-editorial-checklist">
                                 <li className="hp-editorial-check-item">
-                                    <CalendarCheck size={18} style={{ color: 'var(--brand-terracotta)', flexShrink: 0, marginTop: 3 }} />
+                                    <span className="hp-editorial-icon-badge"><CalendarCheck size={16} /></span>
                                     <div>
-                                        <strong>Pre-reserva (Apartado sin costo por 24 horas):</strong>
-                                        <div style={{ fontSize: '0.84rem', color: '#64748b' }}>
-                                            Bloquea tu suite favorita en nuestro sistema inmediatamente. Cuentas con 24 horas para transferir tu anticipo del 50% y enviar el comprobante a administración.
+                                        <strong>Pre-reserva (apartado sin costo por 24 horas):</strong>
+                                        <div className="hp-editorial-check-desc">
+                                            Bloquea tu suite favorita en nuestro sistema de inmediato. Cuentas con 24 horas para transferir tu anticipo del 50% y enviar el comprobante a recepción.
                                         </div>
                                     </div>
                                 </li>
                                 <li className="hp-editorial-check-item">
-                                    <CheckCircle2 size={18} className="hp-editorial-check-icon" />
+                                    <span className="hp-editorial-icon-badge"><CheckCircle2 size={16} /></span>
                                     <div>
-                                        <strong>Reservación Confirmada (Con 50% de anticipo):</strong>
-                                        <div style={{ fontSize: '0.84rem', color: '#64748b' }}>
-                                            Una vez validado el anticipo por administración, tu fecha queda blindada con tarifa garantizada y confirmación formal en tu pase de abordar.
+                                        <strong>Reservación confirmada (con 50% de anticipo):</strong>
+                                        <div className="hp-editorial-check-desc">
+                                            Una vez validado el anticipo, tu fecha queda garantizada con tarifa asegurada y pase de abordar digital.
                                         </div>
                                     </div>
                                 </li>
                                 <li className="hp-editorial-check-item">
-                                    <Award size={18} style={{ color: 'var(--brand-ocean)', flexShrink: 0, marginTop: 3 }} />
+                                    <span className="hp-editorial-icon-badge"><Award size={16} /></span>
                                     <div>
-                                        <strong>Liquidación Restante al Check-in:</strong>
-                                        <div style={{ fontSize: '0.84rem', color: '#64748b' }}>
-                                            El 50% restante se liquida tranquilamente al momento de tu registro en recepción (efectivo, débito o crédito).
+                                        <strong>Liquidación restante al Check-in:</strong>
+                                        <div className="hp-editorial-check-desc">
+                                            El 50% restante se liquida al momento de tu registro en recepción (efectivo, débito o crédito).
                                         </div>
                                     </div>
                                 </li>
@@ -2369,39 +2487,33 @@ export default function PortalHuespedPage({ initialSection = 'explorar' }) {
                         </div>
                     </article>
 
-                    {/* Capítulo 3: Transparencia en Cancelaciones y Reembolsos */}
-                    <div style={{ marginBottom: '4rem', paddingBottom: '3rem', borderBottom: '1px solid var(--border-subtle)' }}>
-                        <div className="hp-editorial-chapter-kicker">Capítulo III</div>
-                        <h3 className="hp-editorial-chapter-title">Política Transparente de Cancelación y Reembolso</h3>
+                    {/* 03: Cancelaciones y Reembolsos */}
+                    <div className="hp-guide-section-block">
+                        <div className="hp-editorial-chapter-kicker">03 · Cancelaciones</div>
+                        <h2 className="hp-editorial-chapter-title">Política Transparente de Cancelación y Reembolso</h2>
                         <p className="hp-editorial-chapter-text" style={{ maxWidth: '65ch' }}>
-                            Entendemos que los imprevistos suceden. Nuestra política de cancelación opera en tramos de tiempo justos y transparentes, devolviendo tu anticipo directamente a la CLABE bancaria de tu perfil.
+                            Entendemos que los imprevistos suceden. Nuestra política de cancelación opera en tramos de tiempo claros, devolviendo tu anticipo directamente a la CLABE bancaria que indiques al cancelar.
                         </p>
 
                         <div className="hp-refund-timeline">
-                            <div className="hp-refund-tier" style={{ borderTop: '3px solid #10b981' }}>
-                                <div className="hp-refund-pct" style={{ color: '#059669' }}>
-                                    100%
-                                </div>
+                            <div className="hp-refund-tier is-tier-full">
+                                <div className="hp-refund-pct num">100%</div>
                                 <div className="hp-refund-label">Más de 72 horas antes</div>
                                 <div className="hp-refund-desc">
                                     Reembolso íntegro de la totalidad de tu anticipo si cancelas con al menos 3 días de antelación al día de llegada.
                                 </div>
                             </div>
 
-                            <div className="hp-refund-tier" style={{ borderTop: '3px solid #f59e0b' }}>
-                                <div className="hp-refund-pct" style={{ color: '#b45309' }}>
-                                    50%
-                                </div>
+                            <div className="hp-refund-tier is-tier-half">
+                                <div className="hp-refund-pct num">50%</div>
                                 <div className="hp-refund-label">Entre 24 y 72 horas antes</div>
                                 <div className="hp-refund-desc">
                                     Reembolso de la mitad del anticipo cubierto. La otra mitad amortiza el bloqueo de habitación reservada.
                                 </div>
                             </div>
 
-                            <div className="hp-refund-tier" style={{ borderTop: '3px solid #ef4444' }}>
-                                <div className="hp-refund-pct" style={{ color: '#b91c1c' }}>
-                                    0%
-                                </div>
+                            <div className="hp-refund-tier is-tier-none">
+                                <div className="hp-refund-pct num">0%</div>
                                 <div className="hp-refund-label">Menos de 24 horas o No-show</div>
                                 <div className="hp-refund-desc">
                                     Sin reembolso debido al compromiso de inventario y preparación exclusiva de la suite en el hotel.
@@ -2410,12 +2522,12 @@ export default function PortalHuespedPage({ initialSection = 'explorar' }) {
                         </div>
                     </div>
 
-                    {/* Capítulo 4: Preguntas Frecuentes de Hospitalidad */}
+                    {/* 04: Preguntas Frecuentes */}
                     <div style={{ marginBottom: '3rem' }}>
-                        <div className="hp-editorial-chapter-kicker">Capítulo IV</div>
-                        <h3 className="hp-editorial-chapter-title">Preguntas Frecuentes de Nuestros Huéspedes</h3>
+                        <div className="hp-editorial-chapter-kicker">04 · Preguntas Frecuentes</div>
+                        <h2 className="hp-editorial-chapter-title">Dudas comunes de nuestros huéspedes</h2>
                         <p className="hp-editorial-chapter-text" style={{ maxWidth: '65ch' }}>
-                            Respuestas claras a las dudas más comunes sobre reservaciones directas, amenidades e itinerarios.
+                            Respuestas claras sobre reservaciones directas, amenidades e itinerarios.
                         </p>
 
                         <div className="hp-editorial-faq">
@@ -2426,23 +2538,23 @@ export default function PortalHuespedPage({ initialSection = 'explorar' }) {
                                 },
                                 {
                                     q: '¿Qué incluye la tarifa mostrada en el catálogo de habitaciones?',
-                                    a: 'Todas las tarifas publicadas ya incluyen impuestos hoteleros, acceso ilimitado a albercas, conexión Wi-Fi 6 de fibra óptica en toda la propiedad, servicio diario de camarería y coctel o bebida de bienvenida artesanal al momento del Check-in.'
+                                    a: 'Todas las tarifas publicadas ya incluyen impuestos hoteleros, acceso ilimitado a albercas, conexión Wi-Fi 6 de fibra óptica en toda la propiedad, servicio diario de camarería y bebida de bienvenida al momento del Check-in.'
                                 },
                                 {
                                     q: '¿Cómo confirmo una pre-reserva una vez realizado el anticipo bancario?',
-                                    a: 'Es muy sencillo: transfiere el 50% del total a la cuenta oficial del hotel e informa a recepción enviando tu comprobante junto con tu número de folio (vía WhatsApp o correo electrónico). El personal administrativo validará el depósito y tu reservación pasará de inmediato a estado "Confirmada".'
+                                    a: 'Transfiere el 50% del total a la cuenta oficial del hotel e informa a recepción enviando tu comprobante junto con tu número de folio (vía WhatsApp o correo electrónico). El personal administrativo validará el depósito y tu reservación pasará de inmediato a estado "Confirmada".'
                                 },
                                 {
-                                    q: '¿Cómo interactúo con el Asistente Virtual Concierge con Inteligencia Artificial?',
-                                    a: 'Nuestro Asistente Concierge (disponible en el icono flotante inferior derecho) está conectado a la base de datos viva de toda la cadena Hotel Paraíso. Puedes preguntarle por disponibilidad de suites, cotizaciones exactas por fecha, amenidades y recomendaciones de destinos.'
+                                    q: '¿Cómo funciona el Asistente de Recepción?',
+                                    a: 'Nuestro Asistente de Recepción (disponible en el botón flotante inferior derecho) consulta en tiempo real el catálogo de Hotel Paraíso. Puedes preguntarle por disponibilidad de suites, cotizaciones exactas por fecha, amenidades y guiarte para registrar una pre-reserva.'
                                 },
                                 {
                                     q: '¿Se admiten cunas para bebés o camas adicionales en las habitaciones?',
-                                    a: 'Sí. Al realizar tu reservación puedes solicitar cuna de bebé sin ningún costo adicional. Si requieres cama extra, puedes marcar la casilla correspondiente para que nuestra camarería la acondicione antes de tu llegada.'
+                                    a: 'Sí. Al realizar tu reservación puedes solicitar cuna de bebé sin costo adicional. Si requieres cama extra, puedes marcar la casilla correspondiente para que nuestra camarería la acondicione antes de tu llegada.'
                                 },
                                 {
-                                    q: '¿Dónde se refleja mi reembolso en caso de cancelación oportuna?',
-                                    a: 'El reembolso se procesa de forma directa hacia los datos bancarios (Banco y CLABE interbancaria de 18 dígitos) que tengas configurados en tu apartado de "Mi Perfil". La dispersión suele reflejarse entre 24 y 48 horas hábiles.'
+                                    q: '¿Dónde recibo mi reembolso en caso de cancelación oportuna?',
+                                    a: 'Al cancelar tu reservación desde "Mis Reservaciones" podrás capturar el titular, banco y CLABE interbancaria de 18 dígitos donde deseas recibir tu devolución. La dispersión suele reflejarse entre 24 y 48 horas hábiles.'
                                 }
                             ].map((item, idx) => {
                                 const abierto = faqAbierto === idx;
@@ -2458,15 +2570,8 @@ export default function PortalHuespedPage({ initialSection = 'explorar' }) {
                                             aria-expanded={abierto}
                                         >
                                             <span>{item.q}</span>
-                                            <span style={{
-                                                fontSize: '1.25rem',
-                                                color: 'var(--brand-terracotta)',
-                                                fontWeight: 600,
-                                                transform: abierto ? 'rotate(45deg)' : 'rotate(0deg)',
-                                                transition: 'transform 180ms ease-out',
-                                                display: 'inline-block'
-                                            }}>
-                                                +
+                                            <span className={`hp-faq-plus-icon ${abierto ? 'is-open' : ''}`} aria-hidden="true">
+                                                <Plus size={18} />
                                             </span>
                                         </button>
                                         {abierto && (
@@ -2903,115 +3008,115 @@ export default function PortalHuespedPage({ initialSection = 'explorar' }) {
             </Modal>
 
             {/* =================================================================
-                MODAL 3: PASE DE ABORDAR / COMPROBANTE DIGITAL DE RESERVACIÓN
+                MODAL 3: COMPROBANTE DIGITAL / PASE DE ABORDAR EDITORIAL
                ================================================================= */}
             <Modal
                 isOpen={Boolean(voucherReserva)}
                 onClose={() => setVoucherReserva(null)}
-                title={voucherReserva ? `Pase de Abordar · ${voucherReserva.folio || `#${voucherReserva.idReserva}`}` : ''}
+                title={voucherReserva ? (voucherReserva.estado === 'Cancelada' ? `Comprobante · ${voucherReserva.folio || `#${voucherReserva.idReserva}`}` : `Pase de Abordar · ${voucherReserva.folio || `#${voucherReserva.idReserva}`}`) : ''}
                 subtitle={voucherReserva ? `${voucherReserva.habitacion?.hotel?.nombre || 'Hotel Paraíso'} · ${voucherReserva.habitacion?.hotel?.ciudad || 'México'}` : ''}
                 icon={FileText}
-                maxWidth="480px"
+                maxWidth="490px"
             >
-                {voucherReserva && (
-                    <div style={{ animation: 'hpPageEnter 200ms ease-out' }}>
-                        {/* Cabecera del Pase de Abordar */}
-                        <div style={{
-                            background: 'linear-gradient(135deg, var(--brand-ocean-dark) 0%, var(--brand-ocean) 100%)',
-                            color: '#fff', padding: '18px 20px', borderRadius: 14, marginBottom: 16,
-                            border: '1px solid rgba(255,255,255,0.12)', boxShadow: '0 8px 20px rgba(15, 35, 56, 0.25)'
-                        }}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                                <div style={{ fontSize: '0.72rem', color: '#fde68a', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.1em' }}>
-                                    {voucherReserva.habitacion?.hotel?.nombre} · {voucherReserva.habitacion?.hotel?.ciudad}
+                {voucherReserva && (() => {
+                    const estadoV = voucherReserva.estado || '';
+                    const esCancV = estadoV === 'Cancelada' || estadoV === 'No-Show';
+                    const esPreV = estadoV === 'Pre-reserva';
+                    const esOcupV = estadoV === 'Ocupada';
+                    const esFinV = estadoV === 'Finalizada';
+                    const estadoClaseV = esCancV ? 'cancelada' : esPreV ? 'prereserva' : esOcupV ? 'ocupada' : esFinV ? 'finalizada' : 'confirmada';
+                    const fIn = formatFechaItinerario(voucherReserva.fechaEntrada);
+                    const fOut = formatFechaItinerario(voucherReserva.fechaSalida);
+                    const partesObsV = String(voucherReserva.observaciones || '').split('|').map(s => s.trim()).filter(Boolean);
+                    const motivoV = partesObsV.length > 1 ? partesObsV[partesObsV.length - 1] : partesObsV[0];
+
+                    return (
+                        <div className="hp-voucher-body">
+                            {/* Cabecera cálida arena alineada con el portal */}
+                            <div className={`hp-voucher-hero is-status-${estadoClaseV}`}>
+                                <div className="hp-voucher-hero-top">
+                                    <span className="hp-voucher-hotel-kicker">
+                                        {voucherReserva.habitacion?.hotel?.nombre} · {voucherReserva.habitacion?.hotel?.ciudad}
+                                    </span>
+                                    <span className={`hp-boarding-status-inline is-${estadoClaseV}`}>
+                                        <span className="hp-boarding-status-dot" aria-hidden="true" />
+                                        <span>{estadoV}</span>
+                                    </span>
                                 </div>
-                                <EstadoBadge estado={voucherReserva.estado} />
+
+                                <div className="hp-voucher-room-row">
+                                    <h3 className="hp-voucher-room-title">
+                                        {voucherReserva.habitacion?.tipoHabitacion?.nombre || 'Suite'}
+                                    </h3>
+                                    {voucherReserva.habitacion?.numero && (
+                                        <span className="hp-voucher-room-num num">Hab. {voucherReserva.habitacion.numero}</span>
+                                    )}
+                                </div>
+
+                                <div className="hp-voucher-guest-line">
+                                    <span>Titular: <strong>{user?.nombre}</strong></span>
+                                    {user?.email && <span className="hp-voucher-guest-email">{user.email}</span>}
+                                </div>
                             </div>
-                            <div style={{ fontFamily: 'var(--font-serif)', fontSize: '1.35rem', fontWeight: 600, marginTop: 2 }}>
-                                {voucherReserva.habitacion?.tipoHabitacion?.nombre} — Habitación <span className="num">{voucherReserva.habitacion?.numero}</span>
+
+                            {/* Itinerario y resumen financiero con fechas legibles */}
+                            <div className="hp-voucher-grid">
+                                <div className="hp-voucher-cell">
+                                    <span className="hp-voucher-cell-label">Check-in · 15:00 hrs</span>
+                                    <strong className="hp-voucher-cell-val num">{fIn.dia} {fIn.mes} {fIn.anio}</strong>
+                                </div>
+                                <div className="hp-voucher-cell">
+                                    <span className="hp-voucher-cell-label">Check-out · 12:00 hrs</span>
+                                    <strong className="hp-voucher-cell-val num">{fOut.dia} {fOut.mes} {fOut.anio}</strong>
+                                </div>
+                                <div className="hp-voucher-cell">
+                                    <span className="hp-voucher-cell-label">Total de estancia</span>
+                                    <strong className="hp-voucher-cell-val num">
+                                        ${Number(voucherReserva.total || 0).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MXN
+                                    </strong>
+                                </div>
+                                <div className="hp-voucher-cell">
+                                    <span className="hp-voucher-cell-label">Anticipo registrado</span>
+                                    <strong
+                                        className="hp-voucher-cell-val num"
+                                        style={{ color: Number(voucherReserva.anticipo || 0) > 0 ? 'var(--brand-palm, #2d5a43)' : 'var(--text-muted)' }}
+                                    >
+                                        ${Number(voucherReserva.anticipo || 0).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MXN
+                                    </strong>
+                                </div>
                             </div>
-                            <div style={{ fontSize: '0.82rem', color: '#cbd5e1', marginTop: 4 }}>
-                                Huésped titular: <strong style={{ color: '#fff' }}>{user?.nombre}</strong> ({user?.email})
+
+                            {esCancV && motivoV && (
+                                <div className="hp-boarding-cancel-note" style={{ marginBottom: 14 }}>
+                                    <span className="hp-boarding-cancel-label">Motivo</span>
+                                    <span>{motivoV}</span>
+                                </div>
+                            )}
+
+                            {/* Pie limpio con clave digital */}
+                            <div className="hp-voucher-folio-footer">
+                                <span className="hp-voucher-folio-label">Clave digital</span>
+                                <span className="hp-voucher-folio-code num">
+                                    {voucherReserva.folio || `#${voucherReserva.idReserva}`} · Hotel Paraíso
+                                </span>
+                            </div>
+
+                            <div className="modal-actions">
+                                <button type="button" className="btn btn-secondary" onClick={() => setVoucherReserva(null)}>
+                                    Cerrar
+                                </button>
+                                <button
+                                    type="button"
+                                    className="btn btn-primary"
+                                    onClick={() => imprimirComprobanteReserva(voucherReserva)}
+                                >
+                                    <Printer size={15} />
+                                    <span>Imprimir comprobante PDF</span>
+                                </button>
                             </div>
                         </div>
-
-                        {/* Itinerario Tabular */}
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, fontSize: '0.85rem', marginBottom: 16 }}>
-                            <div style={{ background: 'var(--brand-sand-light)', padding: 12, borderRadius: 10, border: '1px solid var(--border-subtle)' }}>
-                                <span style={{ color: 'var(--text-muted)', fontSize: '0.7rem', display: 'block', fontWeight: 700, letterSpacing: '0.06em' }}>CHECK-IN (15:00 H)</span>
-                                <strong className="num" style={{ fontSize: '1rem', color: 'var(--brand-ocean)' }}>{voucherReserva.fechaEntrada}</strong>
-                            </div>
-                            <div style={{ background: 'var(--brand-sand-light)', padding: 12, borderRadius: 10, border: '1px solid var(--border-subtle)' }}>
-                                <span style={{ color: 'var(--text-muted)', fontSize: '0.7rem', display: 'block', fontWeight: 700, letterSpacing: '0.06em' }}>CHECK-OUT (12:00 H)</span>
-                                <strong className="num" style={{ fontSize: '1rem', color: 'var(--brand-ocean)' }}>{voucherReserva.fechaSalida}</strong>
-                            </div>
-                            <div style={{ background: 'var(--brand-sand-light)', padding: 12, borderRadius: 10, border: '1px solid var(--border-subtle)' }}>
-                                <span style={{ color: 'var(--text-muted)', fontSize: '0.7rem', display: 'block', fontWeight: 700, letterSpacing: '0.06em' }}>TOTAL DE ESTANCIA</span>
-                                <strong className="num" style={{ fontSize: '1.1rem', color: 'var(--brand-ocean)' }}>${Number(voucherReserva.total || 0).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MXN</strong>
-                            </div>
-                            <div style={{ background: 'var(--brand-sand-light)', padding: 12, borderRadius: 10, border: '1px solid var(--border-subtle)' }}>
-                                <span style={{ color: 'var(--text-muted)', fontSize: '0.7rem', display: 'block', fontWeight: 700, letterSpacing: '0.06em' }}>ANTICIPO REGISTRADO</span>
-                                <strong className="num" style={{ fontSize: '1.1rem', color: Number(voucherReserva.anticipo || 0) > 0 ? 'var(--color-success)' : 'var(--color-warning)' }}>
-                                    ${Number(voucherReserva.anticipo || 0).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MXN
-                                </strong>
-                            </div>
-                        </div>
-
-                        {voucherReserva.estado === 'Cancelada' && (
-                            <div style={{
-                                padding: '10px 14px',
-                                borderRadius: 10,
-                                background: 'var(--color-error-bg, #fee2e2)',
-                                border: '1px solid var(--color-error-border, #fecaca)',
-                                color: 'var(--color-error, #b91c1c)',
-                                fontSize: '0.84rem',
-                                fontWeight: 600,
-                                marginBottom: 14,
-                                textAlign: 'center'
-                            }}>
-                                {voucherReserva.observaciones ? voucherReserva.observaciones : 'Esta reservación ha sido cancelada.'}
-                            </div>
-                        )}
-
-                        {/* Código de barras decorativo de embarque */}
-                        <div style={{
-                            background: 'var(--bg-surface)',
-                            border: '1px dashed var(--border-default)',
-                            borderRadius: 10,
-                            padding: '12px 16px',
-                            textAlign: 'center',
-                            marginBottom: 16
-                        }}>
-                            <div style={{
-                                letterSpacing: '0.35em',
-                                fontSize: '1.1rem',
-                                color: 'var(--text-secondary)',
-                                fontFamily: 'monospace',
-                                fontWeight: 700,
-                                marginBottom: 4
-                            }}>
-                                ║▌║▌║█│▌▌│█║▌║▌║
-                            </div>
-                            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', letterSpacing: '0.08em' }}>
-                                CLAVE DIGITAL: <span className="num">{voucherReserva.folio || `#${voucherReserva.idReserva}`}</span> · HOTEL PARAÍSO
-                            </div>
-                        </div>
-
-                        <div className="modal-actions">
-                            <button type="button" className="btn btn-secondary" onClick={() => setVoucherReserva(null)}>
-                                Cerrar
-                            </button>
-                            <button
-                                type="button"
-                                className="btn btn-primary"
-                                onClick={() => imprimirComprobanteReserva(voucherReserva)}
-                            >
-                                <Printer size={15} />
-                                <span>Imprimir comprobante PDF</span>
-                            </button>
-                        </div>
-                    </div>
-                )}
+                    );
+                })()}
             </Modal>
 
             {/* =================================================================

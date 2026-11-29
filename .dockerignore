@@ -1,0 +1,24 @@
+# Excluir frontend, artefactos de compilación, secretos y archivos ajenos al backend
+frontend/
+node_modules/
+target/
+.git/
+.gitignore
+.gitattributes
+.github/
+.mvn/
+mvnw
+mvnw.cmd
+.env
+.env.*
+.vscode/
+.agent/
+.agents/
+scratch/
+docs/
+consultas_sql/
+public/
+src/data/
+backup_*.sql
+*.md
+*.txt

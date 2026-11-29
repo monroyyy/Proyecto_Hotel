@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
-    Compass, CalendarCheck, Sparkles, User, LogOut,
-    CheckCircle2, LogIn, UserPlus, ChevronDown
+    Hotel, Compass, CalendarCheck, BookOpen, User, LogOut,
+    LogIn, UserPlus, ChevronDown
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import ChatWidget from '../components/ChatWidget';
@@ -32,8 +32,11 @@ export default function GuestLayout({ children, activeTab, setActiveTab }) {
     const { user, isAuthenticated, logout, navigate, routePath } = useAuth();
     const [menuAbierto, setMenuAbierto] = useState(false);
     const [cuentaAbierta, setCuentaAbierta] = useState(false);
+    const [conScroll, setConScroll] = useState(false);
+    const [indicadorNav, setIndicadorNav] = useState({ left: 0, width: 0, visible: false });
     const headerRef = useRef(null);
     const cuentaRef = useRef(null);
+    const tabRefs = useRef({});
 
     const huespedNavItems = [
         {
@@ -57,7 +60,7 @@ export default function GuestLayout({ children, activeTab, setActiveTab }) {
             path: '/experiencias',
             label: 'Guía y Políticas',
             desc: 'Horarios de estancia, garantías y políticas de reembolso',
-            icon: Sparkles,
+            icon: BookOpen,
             publico: true
         },
         {
@@ -82,13 +85,41 @@ export default function GuestLayout({ children, activeTab, setActiveTab }) {
                 setCuentaAbierta(false);
             }
         };
+        const handleScroll = () => {
+            setConScroll(window.scrollY > 8);
+        };
         document.addEventListener('keydown', handleKeyDown);
         document.addEventListener('mousedown', handleClickOutside);
+        window.addEventListener('scroll', handleScroll, { passive: true });
         return () => {
             document.removeEventListener('keydown', handleKeyDown);
             document.removeEventListener('mousedown', handleClickOutside);
+            window.removeEventListener('scroll', handleScroll);
         };
     }, []);
+
+    // Calcular posición y ancho de la cápsula deslizante para la pestaña activa
+    useEffect(() => {
+        const actualizarIndicador = () => {
+            const btn = tabRefs.current[activeTab];
+            if (btn) {
+                setIndicadorNav({
+                    left: btn.offsetLeft,
+                    width: btn.offsetWidth,
+                    visible: true
+                });
+            } else {
+                setIndicadorNav(prev => ({ ...prev, visible: false }));
+            }
+        };
+
+        actualizarIndicador();
+        window.addEventListener('resize', actualizarIndicador);
+        if (document.fonts?.ready) {
+            document.fonts.ready.then(actualizarIndicador).catch(() => {});
+        }
+        return () => window.removeEventListener('resize', actualizarIndicador);
+    }, [activeTab, isAuthenticated]);
 
     const handleTabClick = (item) => {
         setMenuAbierto(false);
@@ -97,7 +128,10 @@ export default function GuestLayout({ children, activeTab, setActiveTab }) {
         navigate(item.path);
     };
 
-    const nombreMostrar = limpiarTextoCorrupto(user?.nombre) || 'Huésped';
+    // Mostrar nombre limpio sin sufijos entre paréntesis como "(Huésped)"
+    const nombreMostrar = (limpiarTextoCorrupto(user?.nombre) || 'Huésped')
+        .replace(/\s*\([^)]*\)/g, '')
+        .trim() || 'Huésped';
 
     const isAuthScreen = ['/login', '/registro', '/verificar-correo', '/recuperar-password'].includes(routePath);
 
@@ -120,7 +154,7 @@ export default function GuestLayout({ children, activeTab, setActiveTab }) {
             {/* Cabecera Boutique Editorial de 62px (Opción 1) */}
             <header
                 ref={headerRef}
-                className={`guest-navbar ${menuAbierto ? 'is-open' : ''}`}
+                className={`guest-navbar ${menuAbierto ? 'is-open' : ''} ${conScroll ? 'is-scrolled' : ''}`}
             >
                 <div className="guest-navbar-inner">
                     {/* Izquierda: Monograma HP + Marca */}
@@ -135,26 +169,40 @@ export default function GuestLayout({ children, activeTab, setActiveTab }) {
                                 navigate('/portal-huesped');
                             }}
                         >
+                            {/* Emblema unificado con /login: icono Hotel sobre degradado terracota */}
                             <div className="guest-brand-emblem" aria-hidden="true">
-                                HP
+                                <Hotel size={18} />
                             </div>
                             <div>
                                 <div className="guest-brand-title">Hotel Paraíso</div>
-                                <div className="guest-brand-subtitle">Colección México</div>
+                                <div className="guest-brand-subtitle">Costa &amp; Hospitalidad</div>
                             </div>
                         </button>
                     </div>
 
-                    {/* Centro: Pestañas directas en escritorio */}
+                    {/* Centro: Cápsula agrupada con indicador deslizante animado */}
                     <nav className="guest-navbar-desktop-nav" aria-label="Navegación principal">
+                        <span
+                            className="guest-nav-sliding-pill"
+                            style={{
+                                transform: `translateX(${indicadorNav.left}px)`,
+                                width: `${indicadorNav.width}px`,
+                                opacity: indicadorNav.visible ? 1 : 0
+                            }}
+                            aria-hidden="true"
+                        />
                         {huespedNavItems
-                            .filter(item => isAuthenticated || item.publico)
+                            .filter(item => item.id !== 'mi-perfil' && (isAuthenticated || item.publico))
                             .map((item) => {
                                 const Icon = item.icon;
                                 const isActive = activeTab === item.id;
                                 return (
                                     <button
                                         key={item.id}
+                                        ref={(el) => {
+                                            if (el) tabRefs.current[item.id] = el;
+                                            else delete tabRefs.current[item.id];
+                                        }}
                                         type="button"
                                         className={`guest-desktop-nav-link ${isActive ? 'is-active' : ''}`}
                                         onClick={() => handleTabClick(item)}
@@ -174,7 +222,7 @@ export default function GuestLayout({ children, activeTab, setActiveTab }) {
                                 <div ref={cuentaRef} className="guest-account-dropdown-wrap">
                                     <button
                                         type="button"
-                                        className={`guest-user-chip ${cuentaAbierta ? 'is-open' : ''}`}
+                                        className={`guest-user-chip ${cuentaAbierta ? 'is-open' : ''} ${activeTab === 'mi-perfil' ? 'is-profile-active' : ''}`}
                                         onClick={() => setCuentaAbierta((prev) => !prev)}
                                         aria-expanded={cuentaAbierta}
                                         aria-haspopup="menu"
@@ -193,8 +241,9 @@ export default function GuestLayout({ children, activeTab, setActiveTab }) {
                                             <div className="guest-account-menu-header">
                                                 <div className="guest-account-menu-name">{nombreMostrar}</div>
                                                 <div className="guest-account-menu-email">{user.email}</div>
-                                                <span className="guest-account-menu-badge">
-                                                    <CheckCircle2 size={11} /> Huésped Verificado
+                                                <span className="guest-account-menu-status">
+                                                    <span className="guest-account-status-dot" aria-hidden="true" />
+                                                    Huésped verificado
                                                 </span>
                                             </div>
                                             <div className="guest-account-menu-divider" />
@@ -254,35 +303,52 @@ export default function GuestLayout({ children, activeTab, setActiveTab }) {
                             </div>
                         )}
 
+                        {/* Botón unificado en móvil: [≡ JM] cuando hay sesión, o solo [≡] si es visitante */}
                         <button
                             type="button"
-                            className={`guest-hamburger-btn ${menuAbierto ? 'is-open' : ''}`}
+                            className={`guest-hamburger-btn ${isAuthenticated && user ? 'has-user-pill' : ''} ${menuAbierto ? 'is-open' : ''}`}
                             onClick={() => setMenuAbierto((prev) => !prev)}
                             aria-expanded={menuAbierto}
-                            aria-label={menuAbierto ? 'Ocultar menú' : 'Mostrar menú'}
+                            aria-label={menuAbierto ? 'Cerrar menú' : 'Abrir menú y cuenta'}
                         >
                             <span className="hamburger-box" aria-hidden="true">
                                 <span className="hamburger-line" />
                                 <span className="hamburger-line" />
                                 <span className="hamburger-line" />
                             </span>
-                            <span className="guest-hamburger-text">{menuAbierto ? 'Cerrar' : 'Menú'}</span>
+                            {isAuthenticated && user && (
+                                <span className="guest-mobile-pill-avatar" aria-hidden="true">
+                                    {obtenerIniciales(nombreMostrar)}
+                                </span>
+                            )}
                         </button>
                     </div>
                 </div>
 
-                {/* Panel Desplegable Móvil */}
+                {/* Panel Desplegable Móvil — Estilo Editorial Boutique Minimalista */}
                 <nav
                     className={`guest-nav-drawer ${menuAbierto ? 'is-open' : ''}`}
                     aria-label="Navegación general"
                 >
                     <div className="guest-nav-drawer-inner">
-                        <div className="guest-nav-drawer-top-row">
-                            <span className="guest-nav-drawer-brand-tag">
-                                Navegación · Hotel Paraíso
-                            </span>
-                        </div>
+                        {/* Cabecera de cuenta en arena cálida (alineada con el menú de escritorio) */}
+                        {isAuthenticated && user && (
+                            <div className="guest-mobile-user-header">
+                                <div className="guest-mobile-user-avatar" aria-hidden="true">
+                                    {obtenerIniciales(nombreMostrar)}
+                                </div>
+                                <div className="guest-mobile-user-info">
+                                    <div className="guest-mobile-user-name">{nombreMostrar}</div>
+                                    <div className="guest-mobile-user-email">{user.email}</div>
+                                    <span className="guest-account-menu-status">
+                                        <span className="guest-account-status-dot" aria-hidden="true" />
+                                        Huésped verificado
+                                    </span>
+                                </div>
+                            </div>
+                        )}
 
+                        {/* Lista limpia de navegación en 1 línea por opción */}
                         <div className="guest-mobile-menu-list">
                             {huespedNavItems
                                 .filter(item => isAuthenticated || item.publico)
@@ -296,15 +362,10 @@ export default function GuestLayout({ children, activeTab, setActiveTab }) {
                                             className={`guest-mobile-nav-item ${isActive ? 'active' : ''}`}
                                             onClick={() => handleTabClick(item)}
                                         >
-                                            <div className="guest-mobile-nav-icon">
-                                                <Icon size={18} />
-                                            </div>
-                                            <div className="guest-mobile-nav-content">
-                                                <div className="guest-mobile-nav-title">{item.label}</div>
-                                                <div className="guest-mobile-nav-desc">{item.desc}</div>
-                                            </div>
+                                            <Icon size={17} className="guest-mobile-nav-svg" />
+                                            <span className="guest-mobile-nav-title">{item.label}</span>
                                             {isActive && (
-                                                <span className="guest-mobile-nav-active-pill">Actual</span>
+                                                <span className="guest-mobile-nav-active-dot" aria-hidden="true" />
                                             )}
                                         </button>
                                     );
@@ -313,23 +374,15 @@ export default function GuestLayout({ children, activeTab, setActiveTab }) {
 
                         {isAuthenticated && user ? (
                             <div className="guest-mobile-drawer-footer">
-                                <div className="guest-drawer-user-summary">
-                                    <span className="guest-drawer-verified-pill">
-                                        <CheckCircle2 size={13} />
-                                        Cuenta verificada
-                                    </span>
-                                    <span className="guest-drawer-email">{user.email}</span>
-                                </div>
-
                                 <button
                                     type="button"
-                                    className="guest-drawer-logout-btn"
+                                    className="guest-mobile-logout-row"
                                     onClick={() => {
                                         setMenuAbierto(false);
                                         logout();
                                     }}
                                 >
-                                    <LogOut size={15} />
+                                    <LogOut size={16} />
                                     <span>Cerrar sesión</span>
                                 </button>
                             </div>

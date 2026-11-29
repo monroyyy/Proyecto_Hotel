@@ -46,7 +46,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
+// Desactivar job automático y mantener dry-run=true para validar las invariantes de scheduler desactivado
+@SpringBootTest(properties = {
+        "app.jobs.expiracion-enabled=false",
+        "app.jobs.expiracion-dry-run=true"
+})
 class IntegridadApiYSeederTest extends AbstractMysqlTestcontainerTest {
 
     @Autowired

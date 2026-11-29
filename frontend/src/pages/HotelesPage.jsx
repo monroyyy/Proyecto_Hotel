@@ -317,15 +317,6 @@ export default function HotelesPage() {
             {/* CABECERA EDITORIAL */}
             <header className="hot-header hot-anim-up">
                 <div>
-                    <div className="hot-eyebrow">
-                        <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true">
-                            <circle cx="4" cy="4" r="4" fill="#2d5a43" />
-                        </svg>
-                        <span>Red Hotelera</span>
-                        <span className="hot-eyebrow-meta">
-                            &middot; {user?.nombre || 'Don Roberto'}
-                        </span>
-                    </div>
                     <h1 className="hot-title">Hoteles</h1>
                 </div>
 
