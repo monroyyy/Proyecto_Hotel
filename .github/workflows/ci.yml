@@ -33,6 +33,10 @@ jobs:
         run: chmod +x mvnw
 
       - name: Run automated test suite (JUnit 5 + Testcontainers MySQL 8)
+        env:
+          JWT_SECRET: ci-ephemeral-jwt-secret-key-minimum-32-bytes-for-tests-2026
+          ADMIN_INITIAL_PASSWORD: Admin1234!
+          GEMINI_API_KEY: ci-dummy-key
         run: ./mvnw test -DargLine="-Duser.timezone=UTC"
 
   frontend:

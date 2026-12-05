@@ -30,5 +30,9 @@ public abstract class AbstractMysqlTestcontainerTest {
         registry.add("spring.datasource.password", MYSQL_CONTAINER::getPassword);
         registry.add("spring.flyway.enabled", () -> "true");
         registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
+        // Credenciales efímeras exclusivas para la suite de pruebas aisladas en Testcontainers
+        registry.add("app.jwt.secret", () -> "TestSecretKeyForIntegrationSuiteOnlyMinimum32BytesLong2026!");
+        registry.add("app.admin.initial-password", () -> "Admin1234!");
+        registry.add("spring.ai.google.genai.api-key", () -> "test-dummy-gemini-key");
     }
 }
