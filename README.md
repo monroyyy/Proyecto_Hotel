@@ -39,15 +39,32 @@ El sistema implementa una **experiencia visual dual** mediante tokens CSS dedica
 
 ## 📸 Capturas del Sistema
 
-### Portal de Huéspedes (Escritorio) y Panel Financiero Ejecutivo
-| Portal de Huéspedes (`1280px`) | Panel Financiero · Gerencia (`1440px`) |
+### 1. Acceso y Portal de Huéspedes (Superficie Editorial)
+| Inicio de Sesión (`/login`) | Explorar Hoteles y Destinos (`/portal-huesped`) |
 | :---: | :---: |
-| ![Portal Huéspedes Desktop](docs/assets/portal_huesped_desktop.png) | ![Panel Finanzas Gerente](docs/assets/panel_gerente_finanzas.png) |
+| ![Inicio de Sesión](docs/assets/login_screen.png) | ![Portal Huéspedes Desktop](docs/assets/portal_huesped_desktop.png) |
 
-### Asistente de Recepción IA y Experiencia Móvil Nativa
-| Asistente de Recepción Expandido (Spring AI) | Experiencia Móvil (`390×844`) |
+| Catálogo y Filtros en Tiempo Real | Mis Reservaciones · Pase de Abordar (`/mis-reservas`) |
 | :---: | :---: |
-| ![Asistente IA](docs/assets/asistente_ia_chat.png) | <img src="docs/assets/portal_huesped_mobile.png" alt="Portal Móvil 390px" width="260"/> |
+| ![Catálogo de Habitaciones](docs/assets/catalogo_habitaciones.png) | ![Mis Reservaciones](docs/assets/mis_reservaciones.png) |
+
+| Guía y Políticas (`/experiencias`) | Experiencia Móvil Nativa (`390×844`) |
+| :---: | :---: |
+| ![Guía y Políticas](docs/assets/guia_politicas.png) | <img src="docs/assets/portal_huesped_mobile.png" alt="Portal Móvil 390px" width="240"/> |
+
+### 2. Asistente de Recepción IA (Spring AI · Gemini / Ollama)
+<div align="center">
+  <img src="docs/assets/asistente_ia_chat.png" alt="Asistente de Recepción IA Expandido" width="820"/>
+</div>
+
+### 3. Consola de Gestión Hotelera (Gerencia, Administración y Recepción)
+| Panel Financiero · Gerencia (`/dashboard`) | Consola de Reservaciones (`/reservas`) |
+| :---: | :---: |
+| ![Panel Finanzas Gerente](docs/assets/panel_gerente_finanzas.png) | ![Consola de Reservaciones](docs/assets/consola_reservas.png) |
+
+| Informes y Auditoría Contable (`/informes`) | Consultas Rápidas (`/consultas`) |
+| :---: | :---: |
+| ![Informes y Auditoría](docs/assets/panel_informes.png) | ![Consultas Rápidas](docs/assets/consultas_rapidas.png) |
 
 ---
 
