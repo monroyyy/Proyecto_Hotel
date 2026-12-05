@@ -37,6 +37,16 @@ El sistema implementa una **experiencia visual dual** mediante tokens CSS dedica
 
 ---
 
+## 🎬 Recorrido del Sistema
+
+<div align="center">
+  <img src="docs/assets/demo_hotel_paraiso.gif" alt="Recorrido interactivo de Hotel Paraíso" width="860"/>
+</div>
+
+> 🌐 **Pruébalo en vivo:** [https://proyecto-hotel-two.vercel.app/portal-huesped](https://proyecto-hotel-two.vercel.app/portal-huesped)
+
+---
+
 ## 📸 Capturas del Sistema
 
 ### 1. Acceso y Portal de Huéspedes (Superficie Editorial)
