@@ -57,7 +57,7 @@ El sistema implementa una **experiencia visual dual** mediante tokens CSS dedica
 flowchart LR
     U["Usuario (PC / Móvil)"] --> FE["Frontend SPA\nReact 19 + Vite 8\n(Vercel)"]
     FE -->|"REST JSON + JWT\n(/api/*)"| BE["Backend API\nSpring Boot 4.1.1 / Java 21\n(Docker)"]
-    BE -->|"Spring Data JPA\nFlyway V1–V14"| DB[("MySQL 8.0\n5 sedes · 26 habs\nHistórico 2020–2026")]
+    BE -->|"Spring Data JPA\nFlyway V1–V15"| DB[("MySQL 8.0\n5 sedes · 26 habs\nHistórico 2020–2026")]
     BE -->|"Spring AI 2.0.1\nFunction Calling + Routers"| AI["Google Gemini (Nube)\nOllama Llama 3.1 (Local)"]
     BE -->|"SMTP TLS 587\nAsync Mail Executor"| MAIL["Gmail SMTP\nVerificación · PDF · Alertas"]
 ```
@@ -107,7 +107,7 @@ Proyecto_Hotel/
 │   │   ├── java/com/ico/hotel/     # Controladores, servicios, repositorios, seguridad, IA y seeders
 │   │   └── resources/
 │   │       ├── application.properties
-│   │       └── db/migration/       # Migraciones Flyway V1–V14 + R__seed_catalogo_inicial.sql
+│   │       └── db/migration/       # Migraciones Flyway V1–V15 + R__seed_catalogo_inicial.sql
 │   └── test/java/com/ico/hotel/    # Suite de 74 pruebas (JUnit 5 + Testcontainers MySQL 8)
 ├── frontend/
 │   ├── vercel.json                 # Configuración SPA para despliegue en Vercel
